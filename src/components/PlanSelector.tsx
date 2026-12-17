@@ -22,6 +22,7 @@ export default function PlanSelector() {
   const userState = useCurriculumStore((s) => s.userState)
   const showAvailable = useCurriculumStore((s) => s.showAvailable)
   const toggleShowAvailable = useCurriculumStore((s) => s.toggleShowAvailable)
+  const approveLlevando = useCurriculumStore((s) => s.approveLlevando)
 
   const letters = selectedProgram ? programIndex[selectedProgram] : []
   const areas =
@@ -74,14 +75,28 @@ export default function PlanSelector() {
 
   const creditProgress = useMemo(() => {
     if (!planData) return null
-    let total = 0, approved = 0
+    let total = 0, approved = 0, llevando = 0, materiasLlevando = 0
     for (const [id, course] of Object.entries(planData)) {
       total += course.creditos
       if (userState[id]?.aprobada) approved += course.creditos
+      if (userState[id]?.llevando) {
+        llevando += course.creditos
+        materiasLlevando++
+      }
     }
     const pct = total > 0 ? Math.round((approved / total) * 100) : 0
-    return { total, approved, pct }
+    return { total, approved, pct, llevando, materiasLlevando }
   }, [planData, userState])
+
+  const handleApproveLlevando = () => {
+    const n = creditProgress?.materiasLlevando ?? 0
+    const mensaje =
+      n === 1
+        ? 'Se marcará como Aprobada la materia que estás llevando. Si no la pasaste, cancela y cámbiala primero.'
+        : `Se marcarán como Aprobadas las ${n} materias que estás llevando. Si no pasaste alguna, cancela y cámbiala primero.`
+    if (!window.confirm(mensaje)) return
+    approveLlevando()
+  }
 
   return (
     <div className="flex flex-col gap-2 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center md:gap-3 px-4 py-2.5 bg-base-cream border-b border-itam-muted/40">
@@ -181,11 +196,23 @@ export default function PlanSelector() {
           style={{ color: '#0D3B2E' }}
         >
           {creditProgress.approved} / {creditProgress.total} cr. ({creditProgress.pct}%)
+          {creditProgress.materiasLlevando > 0 && (
+            <span style={{ color: '#92400E' }}> · +{creditProgress.llevando} llevando</span>
+          )}
         </span>
       )}
 
       {creditProgress && (
-        <div className="flex justify-center md:justify-end">
+        <div className="flex flex-wrap justify-center md:justify-end gap-2">
+          {creditProgress.materiasLlevando > 0 && (
+            <button
+              onClick={handleApproveLlevando}
+              className="text-xs px-3 py-0.5 rounded-full border transition-colors"
+              style={{ color: '#92400E', borderColor: '#B45309' }}
+            >
+              Aprobar las que llevo
+            </button>
+          )}
           <button
             onClick={toggleShowAvailable}
             className="text-xs px-3 py-0.5 rounded-full border transition-colors"

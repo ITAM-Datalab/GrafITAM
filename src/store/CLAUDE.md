@@ -23,7 +23,7 @@ ProgramIndex // Record<string, string[]> — programa → lista de letras dispon
 ### `store.ts`
 
 ```ts
-CourseUserState  // { aprobada, planeada, semestrePlaneado }
+CourseUserState  // { aprobada, llevando?, planeada, semestrePlaneado }
 UserStateMap     // Record<string, CourseUserState>
 ValidationError  // { courseId, prereqId }
 CurriculumState  // Estado completo + acciones del store, incluye showAvailable: boolean
@@ -53,20 +53,24 @@ Invierte `showAvailable` (no persiste — ver tabla arriba). Controla el resalta
 
 ### `toggleApproval(courseId)`
 
-- Si ya aprobada → `unapproveDescendants(courseId, ...)` (desaprueba el nodo y sus dependientes).
+- Si ya aprobada → desaprueba el nodo y sus `coreqGroup` partners (sin cascada a dependientes).
 - Si no aprobada → `approveWithAncestors(courseId, ...)` (aprueba el nodo y sus prerreqs transitivos).
-- Al aprobar, limpia `planeada: false` en todo lo que quedó `aprobada: true` (incluye ancestros auto-aprobados por `approveWithAncestors`) vía `clearPlannedWhereApproved` (`src/algorithms/enforceInvariant.ts`).
+- Al aprobar, limpia `planeada` y `llevando` en todo lo que quedó `aprobada: true` (incluye ancestros auto-aprobados por `approveWithAncestors`, también los que estaban Llevando o Planeados) vía `clearMarksWhereApproved` (`src/algorithms/enforceInvariant.ts`).
 
-### `togglePlanned(courseId)`
+### `togglePlanned(courseId)` / `toggleLlevando(courseId)`
 
-- Si ya planeada → quita el flag.
-- Si no planeada:
-  1. Si estaba aprobada → `unapproveDescendants` para limpiar primero.
-  2. `approveWithAncestors` en cada prerreq directo.
-  3. Limpia `planeada` de cualquier nodo que pasó a `aprobada` vía `clearPlannedWhereApproved` (mismo helper que `toggleApproval`).
-  4. Pone `planeada: true, aprobada: false` en `courseId`.
-  5. Pone `planeada: true` en todos los `coreqGroup` partners.
-  6. Llama `validateTopology` y actualiza `validationErrors`.
+Ambas delegan a `toggleMark` (`src/algorithms/courseMarks.ts`):
+
+- Si ya tiene esa marca → la quita, sin cascada.
+- Si no:
+  1. Si estaba aprobada → `unapproveDescendants`.
+  2. `approveUnmarked` sobre los prerreqs de la materia y de sus `coreqGroup` partners: auto-aprueba ancestros **deteniéndose en lo que esté Llevando o Planeado**. Esto permite tener I Llevando + II Planeada, o I y II Planeadas a la vez (solicitud de prerrequisitos).
+  3. Pone la marca (y quita la otra) en `courseId` y en sus `coreqGroup` partners.
+- Después se recalcula `validationErrors`.
+
+### `approveLlevando()`
+
+Pasa a Aprobada exactamente las materias en Llevando. No arrastra prerrequisitos a propósito: uno reprobado (Planeado o sin marca) no debe aprobarse por detrás.
 
 ### `setPlannedSemester(courseId, sem)`
 
@@ -78,7 +82,7 @@ Limpia `userState`, recarga `planData` del mismo `activePlan`.
 
 ## Invariante principal
 
-Una materia **nunca** tiene `aprobada: true` y `planeada: true` al mismo tiempo. Ambas acciones (`toggleApproval`, `togglePlanned`) limpian el flag contrario explícitamente antes de establecer el propio, vía `clearPlannedWhereApproved`.
+Una materia tiene **a lo más una** marca entre `aprobada`, `llevando` y `planeada`. `loadPlan` copia cada campo por nombre: un campo nuevo en `CourseUserState` que no se agregue ahí se pierde en cada recarga.
 
 ---
 
