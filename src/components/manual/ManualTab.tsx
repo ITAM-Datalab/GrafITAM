@@ -87,7 +87,7 @@ export default function ManualTab() {
               description='con "Disponibles" activado: la puedes meter siempre que pases lo que estás llevando.'
             />
             <StateRow
-              swatch={{ background: '#FCFAF8', border: '2px solid #B45309' }}
+              swatch={{ background: '#FCFAF8', border: '2px solid #5762D5' }}
               label="Llevando"
               description="la estás cursando, sin calificación final todavía."
             />
@@ -153,7 +153,14 @@ export default function ManualTab() {
             barra de opciones. "Descargar horario (Excel)" exporta todas tus opciones guardadas, una por hoja.
           </p>
           <p>
-            "Limpiar horario" borra todos los horarios guardados del periodo activo (no se puede deshacer) — es
+            La pestaña <strong className="font-semibold">◐ Llevando</strong> (siempre la primera) es el horario del
+            semestre que estás cursando: lista tus materias marcadas como Llevando y no se renombra ni se elimina.
+            Si ya te inscribiste con una de tus opciones, usa "Llevar este horario": copia sus grupos a Llevando y
+            marca esas materias como Llevando; la opción se queda como estaba. Los grupos de lo que llevas están en
+            el periodo que cursas, no en el siguiente; si abres otro, la pestaña te avisa dónde están.
+          </p>
+          <p>
+            "Limpiar horario" borra todas las opciones guardadas del periodo activo (no se puede deshacer; Llevando no se toca) — es
             distinto de "Reiniciar" en la pestaña Plan de Estudios, ver abajo.
           </p>
         </Section>

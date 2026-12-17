@@ -26,3 +26,18 @@ export function loadHorariosForPeriodo(slug: string): ScheduleData {
   }
   return data
 }
+
+/**
+ * Otro periodo (distinto de `excludeSlug`) donde más de estas materias tienen grupos,
+ * o null si en ninguno. Sirve para decirle al usuario dónde abrir su pestaña Llevando.
+ */
+export function periodoConGruposDe(courseIds: string[], excludeSlug: string | null): HorarioPeriodo | null {
+  let best: { periodo: HorarioPeriodo; count: number } | null = null
+  for (const periodo of horarioPeriodos) {
+    if (periodo.slug === excludeSlug) continue
+    const raw = modules[`/jsonHorarios/${periodo.slug}.json`] as RawScheduleData | undefined
+    const count = courseIds.filter((id) => (raw?.[id]?.length ?? 0) > 0).length
+    if (count > 0 && (!best || count > best.count)) best = { periodo, count }
+  }
+  return best?.periodo ?? null
+}
