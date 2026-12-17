@@ -40,17 +40,15 @@ export default function ManualTab() {
 
         <Section title="¿Cómo elijo mi plan de estudios?">
           <p>
-            Arriba, selecciona tu <strong className="font-semibold">programa</strong> y{' '}
-            <strong className="font-semibold">generación</strong> (letra). Si tu programa tiene{' '}
-            <strong className="font-semibold">áreas de concentración</strong> (ej. Actuaría, Economía), un tercer
-            selector aparece para elegirla.
+            Arriba hay un buscador: escribe el nombre de tu carrera, el{' '}
+            <strong className="font-semibold">código del plan</strong> (ej. "CDA-B"), tu área de concentración o tu
+            generación de ingreso (ej. "ciencia de datos 2021", "actuaria" o "riesgos financieros"). Sin acentos está
+            bien. Si tu programa tiene <strong className="font-semibold">áreas de concentración</strong> (ej.
+            Actuaría, Economía), cada área sale como un resultado distinto.
           </p>
           <p>
-            Al abrir la app verás un buscador de texto libre: escribe el nombre de tu carrera, un área de
-            concentración o tu generación de ingreso (ej. "actuaria", "riesgos financieros" o "2019"). Al elegir un
-            resultado, la vista regresa sola a los selectores con tu plan ya cargado. Si prefieres elegir por
-            programa, generación y área con selectores desde el inicio, usa el botón{' '}
-            <strong className="font-semibold">&quot;Código del plan&quot;</strong>.
+            Para cambiar de generación o de área, vuelve a buscar: el plan que tienes cargado aparece a un lado del
+            buscador con su código.
           </p>
           <p>La barra de progreso muestra tus créditos aprobados sobre el total del plan.</p>
         </Section>

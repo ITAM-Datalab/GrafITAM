@@ -1,20 +1,11 @@
-import { useMemo, useState } from 'react'
-import { programIndex, areasByPlan, parseFilename, buildPlanFilename } from '../data/planIndex'
+import { useMemo } from 'react'
+import { buildPlanFilename, programNames } from '../data/planIndex'
 import { useCurriculumStore } from '../store/curriculumStore'
-import { trackEvent } from '../lib/analytics'
 import PlanSearchBar from './PlanSearchBar'
 import type { PlanMeta } from '../types/curriculum'
 
 export default function PlanSelector() {
-  const programs = useMemo(() => Object.keys(programIndex).sort(), [])
-
   const activePlan = useCurriculumStore((s) => s.activePlan)
-  const activeMeta = useMemo(() => (activePlan ? parseFilename(activePlan) : null), [activePlan])
-
-  const [selectedProgram, setSelectedProgram] = useState(() => activeMeta?.program ?? '')
-  const [selectedLetter, setSelectedLetter] = useState(() => activeMeta?.letter ?? '')
-  const [selectedArea, setSelectedArea] = useState(() => activeMeta?.area ?? '')
-  const [searchMode, setSearchMode] = useState(true)
 
   const loadPlan = useCurriculumStore((s) => s.loadPlan)
   const resetPlan = useCurriculumStore((s) => s.resetPlan)
@@ -24,54 +15,12 @@ export default function PlanSelector() {
   const toggleShowAvailable = useCurriculumStore((s) => s.toggleShowAvailable)
   const approveLlevando = useCurriculumStore((s) => s.approveLlevando)
 
-  const letters = selectedProgram ? programIndex[selectedProgram] : []
-  const areas =
-    selectedProgram && selectedLetter ? (areasByPlan[`${selectedProgram}-${selectedLetter}`] ?? []) : []
-
-  const handleProgramChange = (program: string) => {
-    setSelectedProgram(program)
-    setSelectedLetter('')
-    setSelectedArea('')
-    trackEvent('/plan/program', program)
-  }
-
-  const handleLetterChange = (letter: string) => {
-    setSelectedLetter(letter)
-    setSelectedArea('')
-    if (!letter || !selectedProgram) return
-
-    const planAreas = areasByPlan[`${selectedProgram}-${letter}`] ?? []
-    if (planAreas.length > 0) {
-      // No dejar el plan a medio elegir: se auto-selecciona la primera área,
-      // el tercer <select> queda disponible para cambiarla después.
-      setSelectedArea(planAreas[0])
-      const filename = buildPlanFilename(selectedProgram, letter, planAreas[0])
-      loadPlan(filename)
-      trackEvent('/plan/select', filename.replace('-plan-estudios.json', ''))
-    } else {
-      const filename = buildPlanFilename(selectedProgram, letter)
-      loadPlan(filename)
-      trackEvent('/plan/select', filename.replace('-plan-estudios.json', ''))
-    }
-  }
-
-  const handleAreaChange = (area: string) => {
-    setSelectedArea(area)
-    if (!area || !selectedProgram || !selectedLetter) return
-    const filename = buildPlanFilename(selectedProgram, selectedLetter, area)
-    loadPlan(filename)
-    trackEvent('/plan/select', filename.replace('-plan-estudios.json', ''))
-  }
-
   const handleSearchSelect = (meta: PlanMeta) => {
-    setSelectedProgram(meta.program)
-    setSelectedLetter(meta.letter)
-    setSelectedArea(meta.area ?? '')
     loadPlan(buildPlanFilename(meta.program, meta.letter, meta.area))
-    setSearchMode(false)
   }
 
   const activePlanLabel = activePlan?.replace('-plan-estudios.json', '') ?? null
+  const activeProgramName = activePlanLabel ? programNames[activePlanLabel.split('-')[0]] : undefined
 
   const creditProgress = useMemo(() => {
     if (!planData) return null
@@ -105,55 +54,7 @@ export default function PlanSelector() {
           Plan de Estudios
         </span>
 
-        {searchMode ? (
-          <PlanSearchBar onSelect={handleSearchSelect} />
-        ) : (
-          <>
-            <select
-              value={selectedProgram}
-              onChange={(e) => handleProgramChange(e.target.value)}
-              className="border border-itam-muted/40 rounded px-2 py-1 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-itam-core"
-              style={{ color: '#0D3B2E' }}
-            >
-              <option value="">— Programa —</option>
-              {programs.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={selectedLetter}
-              onChange={(e) => handleLetterChange(e.target.value)}
-              disabled={!selectedProgram}
-              className="border border-itam-muted/40 rounded px-2 py-1 text-sm bg-white disabled:opacity-40 focus:outline-none focus:ring-1 focus:ring-itam-core"
-              style={{ color: '#0D3B2E' }}
-            >
-              <option value="">— Generación —</option>
-              {letters.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </select>
-
-            {areas.length > 0 && (
-              <select
-                value={selectedArea}
-                onChange={(e) => handleAreaChange(e.target.value)}
-                className="border border-itam-muted/40 rounded px-2 py-1 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-itam-core"
-                style={{ color: '#0D3B2E' }}
-              >
-                {areas.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-            )}
-          </>
-        )}
+        <PlanSearchBar onSelect={handleSearchSelect} />
 
         {activePlanLabel && (
           <>
@@ -162,6 +63,7 @@ export default function PlanSelector() {
               style={{ color: '#0D3B2E' }}
             >
               {activePlanLabel}
+              {activeProgramName && ` · ${activeProgramName}`}
             </span>
             <button
               onClick={resetPlan}
@@ -172,22 +74,6 @@ export default function PlanSelector() {
             </button>
           </>
         )}
-
-        <button
-          onClick={() => {
-            setSearchMode((v) => !v)
-            if (!searchMode) trackEvent('/plan/search-open', '')
-          }}
-          className="text-xs px-3 py-0.5 rounded-full border transition-colors"
-          style={{
-            background: searchMode ? '#22C55E' : 'transparent',
-            color: searchMode ? '#fff' : '#3E2723',
-            borderColor: searchMode ? '#22C55E' : '#DDD4A8',
-            fontWeight: searchMode ? 600 : 400,
-          }}
-        >
-          {searchMode ? 'Código del plan' : 'Buscar plan'}
-        </button>
       </div>
 
       {creditProgress && (
