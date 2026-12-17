@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useState, useRef, useCallback } from 'react'
+import { useMemo, useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react'
 import {
   ReactFlow,
   Background,
@@ -13,6 +13,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import { useCurriculumStore } from '../store/curriculumStore'
 import { computeGridLayout } from '../algorithms/dagreLayout'
+import { tooltipPosition } from '../algorithms/tooltipPosition'
 import { buildDependentsIndex, computeHoverHighlight, coreqEdgeId, prereqEdgeId } from '../algorithms/graphHighlight'
 import CourseNode, { type CourseNodeData } from './CourseNode'
 import PrereqEdge from './edges/PrereqEdge'
@@ -36,6 +37,7 @@ export default function FlowCanvas() {
   const [tooltip, setTooltip] = useState<{ courseId: string; x: number; y: number } | null>(null)
   const tooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hoverClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const tooltipRef = useRef<HTMLDivElement>(null)
 
   const errorSet = useMemo(
     () => new Set(validationErrors.map((e) => prereqEdgeId(e.prereqId, e.courseId))),
@@ -168,6 +170,20 @@ export default function FlowCanvas() {
     }, HOVER_GRACE_MS)
   }, [])
 
+  // Se mide ya renderizado (su alto depende del contenido) y se coloca antes de pintar,
+  // para que no se salga de la ventana.
+  useLayoutEffect(() => {
+    const el = tooltipRef.current
+    if (!el || !tooltip) return
+    const { left, top } = tooltipPosition(
+      tooltip,
+      { width: el.offsetWidth, height: el.offsetHeight },
+      { width: window.innerWidth, height: window.innerHeight },
+    )
+    el.style.left = `${left}px`
+    el.style.top = `${top}px`
+  }, [tooltip])
+
   if (!planData) return null
 
   return (
@@ -216,12 +232,14 @@ export default function FlowCanvas() {
           .map((c) => c.nombre)
         return (
           <div
+            ref={tooltipRef}
             style={{
               position: 'fixed',
-              left: tooltip.x + 14,
-              top: tooltip.y + 14,
               zIndex: 1000,
-              maxWidth: 280,
+              width: 'max-content',
+              maxWidth: 'min(280px, calc(100vw - 16px))',
+              maxHeight: 'calc(100vh - 16px)',
+              overflow: 'hidden',
               background: '#1A0F0A',
               color: '#F5F5DC',
               borderRadius: 8,
