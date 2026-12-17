@@ -30,6 +30,8 @@ export default function ScheduleTab() {
   const removeManualCourse = useScheduleStore((s) => s.removeManualCourse)
   const autoAssign = useScheduleStore((s) => s.autoAssign)
   const [downloading, setDownloading] = useState(false)
+  // Profesor(es) con los que se encontró cada materia agregada por búsqueda (no persiste).
+  const [profesorPorMateria, setProfesorPorMateria] = useState<Record<string, string[]>>({})
   const sinCrn = horarioPeriodos.find((p) => p.slug === selectedPeriodo)?.sinCrn ?? false
 
   const schedules = selectedPeriodo ? (schedulesByPeriodo[selectedPeriodo] ?? []) : []
@@ -230,7 +232,12 @@ export default function ScheduleTab() {
           </p>
         )}
 
-        <MateriaSearchBar trackedCourseIds={allTrackedCourseIds} />
+        <MateriaSearchBar
+          trackedCourseIds={allTrackedCourseIds}
+          onAdded={(id, profesores) => {
+            if (profesores.length > 0) setProfesorPorMateria((prev) => ({ ...prev, [id]: profesores }))
+          }}
+        />
 
         {allTrackedCourseIds.length === 0 && (
           <p className="text-sm opacity-50 text-itam-dark">
@@ -273,7 +280,10 @@ export default function ScheduleTab() {
                 </div>
                 {isManual && (
                   <button
-                    onClick={() => removeManualCourse(courseId)}
+                    onClick={() => {
+                      removeManualCourse(courseId)
+                      setProfesorPorMateria(({ [courseId]: _quitada, ...rest }) => rest)
+                    }}
                     title="Quitar"
                     className="text-xs opacity-60 hover:opacity-100 px-1"
                   >
@@ -294,6 +304,7 @@ export default function ScheduleTab() {
                       selectedGroupObjects.some((g) => g.courseId !== courseId && groupsOverlap(g, row)),
                     )
                     const first = rows[0]
+                    const esTuProfesor = rows.some((r) => profesorPorMateria[courseId]?.includes(r.profesor))
 
                     return (
                       <label
@@ -320,6 +331,7 @@ export default function ScheduleTab() {
                         <span>
                           Grupo {first.grupo}
                           {!sinCrn && ` · CRN ${crn}`}
+                          {esTuProfesor && <strong> · Tu profesor</strong>}
                           {groupSessions(rows).map((session, i) => (
                             <div key={i}>
                               {session.horario} {session.dias} · {session.salon}{' '}

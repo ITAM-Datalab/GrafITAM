@@ -1,54 +1,55 @@
 import { useMemo, useState } from 'react'
 import { useScheduleStore } from '../../store/scheduleStore'
+import { searchMaterias } from '../../algorithms/materiaSearch'
 
 interface Props {
   trackedCourseIds: string[]
+  /** Se llama tras agregar la materia; `profesores` solo viene si se encontró por profesor. */
+  onAdded?: (courseId: string, profesores: string[]) => void
 }
 
-const MAX_RESULTS = 15
+const MAX_RESULTS = 30
 
-export default function MateriaSearchBar({ trackedCourseIds }: Props) {
+export default function MateriaSearchBar({ trackedCourseIds, onAdded }: Props) {
   const groupsByCourse = useScheduleStore((s) => s.groupsByCourse)
   const addManualCourse = useScheduleStore((s) => s.addManualCourse)
   const [query, setQuery] = useState('')
 
-  const results = useMemo(() => {
-    const q = query.trim().toUpperCase()
-    if (!q) return []
-    const tracked = new Set(trackedCourseIds)
-    return Object.keys(groupsByCourse)
-      .filter((id) => !tracked.has(id))
-      .filter((id) => {
-        const nombre = groupsByCourse[id][0]?.nombre ?? ''
-        return id.toUpperCase().includes(q) || nombre.toUpperCase().includes(q)
-      })
-      .slice(0, MAX_RESULTS)
-  }, [query, groupsByCourse, trackedCourseIds])
+  const results = useMemo(
+    () => searchMaterias(query, groupsByCourse, trackedCourseIds, MAX_RESULTS),
+    [query, groupsByCourse, trackedCourseIds],
+  )
 
   return (
     <div className="mb-3">
       <label className="block text-xs font-semibold mb-1 text-itam-dark">
-        Buscar materia por clave (ej. EST-24124)
+        Buscar materia o profesor (ej. EST-24124)
       </label>
       <input
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Útil para optativas que no salen en el plan"
+        placeholder="Clave, nombre de materia o profesor"
         className="w-full text-xs border border-itam-muted/50 rounded p-2"
       />
       {results.length > 0 && (
-        <ul className="mt-1 border border-itam-muted/50 rounded overflow-hidden">
-          {results.map((id) => (
-            <li key={id} className="border-b border-itam-muted/30 last:border-b-0">
+        <ul className="mt-1 border border-itam-muted/50 rounded overflow-y-auto max-h-72">
+          {results.map(({ courseId, nombre, profesores }) => (
+            <li key={courseId} className="border-b border-itam-muted/30 last:border-b-0">
               <button
                 onClick={() => {
-                  addManualCourse(id)
+                  addManualCourse(courseId)
+                  onAdded?.(courseId, profesores)
                   setQuery('')
                 }}
                 className="w-full text-left text-xs px-2 py-1.5 hover:bg-itam-muted/10"
               >
-                <span className="font-mono opacity-60">{id}</span>{' '}
-                {groupsByCourse[id][0]?.nombre}
+                <span className="font-mono opacity-60">{courseId}</span> {nombre}
+                {profesores.length > 0 && (
+                  <div className="text-[10px] opacity-70">
+                    {profesores.slice(0, 2).join(' · ')}
+                    {profesores.length > 2 && ` +${profesores.length - 2}`}
+                  </div>
+                )}
               </button>
             </li>
           ))}

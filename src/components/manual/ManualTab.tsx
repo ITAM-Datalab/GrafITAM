@@ -140,7 +140,9 @@ export default function ManualTab() {
           <p>
             En la pestaña <strong className="font-semibold">Planear Horario</strong>, elige el periodo: se cargan
             los grupos publicados (vía horariositam.com) de tus materias marcadas como Planeada. Si buscas una materia
-            fuera de tu plan (ej. una optativa libre), agrégala con el buscador del sidebar.
+            fuera de tu plan (ej. una optativa libre), agrégala con el buscador del sidebar. El buscador también encuentra por
+            profesor: escribe su nombre (sin acentos está bien) y salen las materias que da ese periodo; al agregar una,
+            sus grupos con ese profesor llevan la etiqueta "Tu profesor".
           </p>
           <p>
             Si dos grupos que elegiste chocan de horario, la fila se marca con "Traslapa con tu selección actual"
