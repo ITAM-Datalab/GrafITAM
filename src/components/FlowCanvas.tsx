@@ -208,12 +208,10 @@ export default function FlowCanvas() {
         <Background color="#DDD8D3" gap={24} size={1} />
         <Controls />
         <MiniMap
-          nodeColor={(n) =>
-            (n.data as CourseNodeData).course &&
-            userState[(n.data as CourseNodeData).course.id]?.aprobada
-              ? '#1E5E4B'
-              : '#FCFAF8'
-          }
+          nodeColor={(n) => {
+            const state = userState[(n.data as CourseNodeData).course?.id]
+            return state?.aprobada ? '#1E5E4B' : state?.llevando ? '#B45309' : '#FCFAF8'
+          }}
           maskColor="rgba(237,232,200,0.6)"
         />
       </ReactFlow>
@@ -225,6 +223,7 @@ export default function FlowCanvas() {
           id,
           nombre: planData[id]?.nombre ?? id,
           aprobada: userState[id]?.aprobada ?? false,
+          llevando: userState[id]?.llevando ?? false,
         }))
         const coreqs = course.coreqGroup.map((id) => planData[id]?.nombre ?? id)
         const blocked = Object.values(planData)
@@ -257,8 +256,8 @@ export default function FlowCanvas() {
                   Prerrequisitos
                 </div>
                 {prereqs.map((p) => (
-                  <div key={p.id} style={{ color: p.aprobada ? '#22C55E' : '#FCA5A5', marginBottom: 3 }}>
-                    {p.aprobada ? '✓' : '✗'} {p.nombre}
+                  <div key={p.id} style={{ color: p.aprobada ? '#22C55E' : p.llevando ? '#FBBF24' : '#FCA5A5', marginBottom: 3 }}>
+                    {p.aprobada ? '✓' : p.llevando ? '◐' : '✗'} {p.nombre}
                   </div>
                 ))}
               </>

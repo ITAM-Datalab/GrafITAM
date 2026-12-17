@@ -3,13 +3,21 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 import type { CurriculumState, UserStateMap } from '../types/store'
 import { loadPlanData, programIndex } from '../data/loader'
 import { approveWithAncestors } from '../algorithms/dfsApprove'
-import { unapproveDescendants } from '../algorithms/unapproveDescendants'
+import { approveAllLlevando, toggleMark, type Mark } from '../algorithms/courseMarks'
 import { validateTopology } from '../algorithms/topoValidate'
-import { clearPlannedWhereApproved } from '../algorithms/enforceInvariant'
+import { clearMarksWhereApproved } from '../algorithms/enforceInvariant'
 
 export const useCurriculumStore = create<CurriculumState>()(
   persist(
-    (set, get) => ({
+    (set, get) => {
+      const applyMark = (mark: Mark, courseId: string) => {
+        const { planData, userState } = get()
+        if (!planData) return
+        const next = toggleMark(mark, courseId, planData, userState)
+        set({ userState: next, validationErrors: validateTopology(planData, next) })
+      }
+
+      return {
       activePlan: null,
       planData: null,
       programIndex,
@@ -24,6 +32,7 @@ export const useCurriculumStore = create<CurriculumState>()(
         for (const [id, course] of Object.entries(planData)) {
           userState[id] = {
             aprobada: existingUserState?.[id]?.aprobada ?? false,
+            llevando: existingUserState?.[id]?.llevando ?? false,
             planeada: existingUserState?.[id]?.planeada ?? false,
             semestrePlaneado: existingUserState?.[id]?.semestrePlaneado ?? course.semestre,
           }
@@ -48,7 +57,7 @@ export const useCurriculumStore = create<CurriculumState>()(
             next = approveWithAncestors(partnerId, planData, next)
           }
           // Invariante: aprobada XOR planeada (incluye ancestros auto-aprobados)
-          next = clearPlannedWhereApproved(next)
+          next = clearMarksWhereApproved(next)
         } else {
           next[courseId] = { ...next[courseId], aprobada: false }
           for (const partnerId of course.coreqGroup) {
@@ -62,58 +71,15 @@ export const useCurriculumStore = create<CurriculumState>()(
         set({ userState: next, validationErrors })
       },
 
-      togglePlanned: (courseId) => {
+      togglePlanned: (courseId) => applyMark('planeada', courseId),
+
+      toggleLlevando: (courseId) => applyMark('llevando', courseId),
+
+      approveLlevando: () => {
         const { planData, userState } = get()
         if (!planData) return
-        const course = planData[courseId]
-        if (!course) return
-        const currentlyPlanned = userState[courseId]?.planeada ?? false
-        const wasApproved = userState[courseId]?.aprobada ?? false
-
-        if (currentlyPlanned) {
-          // Ya estaba planeada → volver a neutral
-          const next = {
-            ...userState,
-            [courseId]: { ...userState[courseId], planeada: false },
-          }
-          set({ userState: next })
-        } else {
-          // Marcar como planeada
-          let next = { ...userState }
-          if (wasApproved) {
-            next = unapproveDescendants(courseId, planData, next)
-          }
-
-          // Auto-aprobar prerreqs de la materia principal
-          for (const prereqId of course.prerreqs) {
-            next = approveWithAncestors(prereqId, planData, next)
-          }
-
-          // Auto-aprobar prerreqs de cada correquisito
-          for (const partnerId of course.coreqGroup) {
-            const partner = planData[partnerId]
-            if (partner) {
-              for (const prereqId of partner.prerreqs) {
-                next = approveWithAncestors(prereqId, planData, next)
-              }
-            }
-          }
-
-          // Invariante: aprobada XOR planeada (después de todas las aprobaciones)
-          next = clearPlannedWhereApproved(next)
-
-          next[courseId] = { ...next[courseId], planeada: true, aprobada: false }
-
-          // Auto-planear correquisitos
-          for (const partnerId of course.coreqGroup) {
-            if (next[partnerId]) {
-              next[partnerId] = { ...next[partnerId], planeada: true, aprobada: false }
-            }
-          }
-
-          const validationErrors = validateTopology(planData, next)
-          set({ userState: next, validationErrors })
-        }
+        const next = approveAllLlevando(userState)
+        set({ userState: next, validationErrors: validateTopology(planData, next) })
       },
 
       setPlannedSemester: (courseId, sem) => {
@@ -136,7 +102,8 @@ export const useCurriculumStore = create<CurriculumState>()(
       },
 
       toggleShowAvailable: () => set((s) => ({ showAvailable: !s.showAvailable })),
-    }),
+      }
+    },
     {
       name: 'grafitam-state',
       storage: createJSONStorage(() => localStorage),

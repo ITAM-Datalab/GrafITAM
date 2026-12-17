@@ -2,6 +2,8 @@ import type { PlanData, ProgramIndex } from './curriculum'
 
 export interface CourseUserState {
   aprobada: boolean
+  /** Cursándola ahora, sin calificación final. Ausente en estados persistidos antes de existir. */
+  llevando?: boolean
   planeada: boolean
   semestrePlaneado: number
 }
@@ -25,6 +27,8 @@ export interface CurriculumState {
   loadPlan: (filename: string, existingUserState?: UserStateMap) => void
   toggleApproval: (courseId: string) => void
   togglePlanned: (courseId: string) => void
+  toggleLlevando: (courseId: string) => void
+  approveLlevando: () => void
   setPlannedSemester: (courseId: string, sem: number) => void
   resetPlan: () => void
   toggleShowAvailable: () => void

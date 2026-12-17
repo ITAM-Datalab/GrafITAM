@@ -1,17 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { clearPlannedWhereApproved } from './enforceInvariant'
+import { clearMarksWhereApproved } from './enforceInvariant'
 import { approveWithAncestors } from './dfsApprove'
 import type { PlanData } from '../types/curriculum'
 import type { UserStateMap } from '../types/store'
 
-describe('clearPlannedWhereApproved', () => {
+describe('clearMarksWhereApproved', () => {
   it('limpia planeada cuando aprobada y planeada coexisten', () => {
     const userState: UserStateMap = {
       A: { aprobada: true, planeada: true, semestrePlaneado: 1 },
     }
 
-    const next = clearPlannedWhereApproved(userState)
-    expect(next.A).toEqual({ aprobada: true, planeada: false, semestrePlaneado: 1 })
+    const next = clearMarksWhereApproved(userState)
+    expect(next.A).toEqual({ aprobada: true, llevando: false, planeada: false, semestrePlaneado: 1 })
+  })
+
+  it('limpia llevando cuando la materia queda aprobada', () => {
+    const userState: UserStateMap = {
+      A: { aprobada: true, llevando: true, planeada: false, semestrePlaneado: 1 },
+    }
+
+    expect(clearMarksWhereApproved(userState).A.llevando).toBe(false)
   })
 
   it('no toca materias sin conflicto', () => {
@@ -21,7 +29,7 @@ describe('clearPlannedWhereApproved', () => {
       C: { aprobada: false, planeada: false, semestrePlaneado: 3 },
     }
 
-    const next = clearPlannedWhereApproved(userState)
+    const next = clearMarksWhereApproved(userState)
     expect(next).toEqual(userState)
   })
 
@@ -43,7 +51,7 @@ describe('clearPlannedWhereApproved', () => {
     expect(next.MAT1.aprobada).toBe(true)
     expect(next.MAT1.planeada).toBe(true) // todavía sin limpiar en este punto
 
-    next = clearPlannedWhereApproved(next)
-    expect(next.MAT1).toEqual({ aprobada: true, planeada: false, semestrePlaneado: 1 })
+    next = clearMarksWhereApproved(next)
+    expect(next.MAT1).toEqual({ aprobada: true, llevando: false, planeada: false, semestrePlaneado: 1 })
   })
 })

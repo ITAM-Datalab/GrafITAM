@@ -45,7 +45,7 @@ Llamado al final de `togglePlanned` y `setPlannedSemester`. Los errores se visua
 ## `enforceInvariant.ts`
 
 ```ts
-clearPlannedWhereApproved(userState: UserStateMap): UserStateMap
+clearMarksWhereApproved(userState: UserStateMap): UserStateMap
 ```
 
 Barre todo `userState` y pone `planeada: false` donde `aprobada: true`. Fuente única del invariante "aprobada XOR planeada" — usado en `toggleApproval` (limpia ancestros auto-aprobados por `approveWithAncestors`) y en `togglePlanned` (limpia lo recién auto-aprobado antes de marcar `planeada`).
@@ -106,3 +106,11 @@ layoutDayBlocks<T>(items: T[], getRange: (item: T) => { inicio: number; fin: num
 ```
 
 Empaquetado de bloques en columnas dentro de un mismo día, estilo Google Calendar: agrupa los items en clusters de traslape mutuo transitivo (sweep ordenado por `inicio`; un item empieza cluster nuevo si `inicio >= clusterEnd` — mismo criterio de "no traslape" que `groupsOverlap`), y dentro de cada cluster asigna columnas por greedy (primera columna cuyo último `fin` sea `<= inicio` del nuevo item). `left`/`width` se regresan como fracción 0-1 del ancho total (`1/numColumnas` del cluster). No implementa el refinamiento de "expandir a espacio libre" (un evento largo con uno corto adentro no recupera ancho fuera de la ventana compartida) — decisión deliberada de alcance, no una limitación técnica.
+
+## `courseMarks.ts`
+
+Transiciones de las marcas Llevando/Planeada: `toggleMark`, `approveUnmarked` (auto-aprobado de prerreqs que se detiene en materias marcadas) y `approveAllLlevando`. Los casos acordados están como tests en `src/store/curriculumStore.test.ts`.
+
+## `tooltipPosition.ts`
+
+`tooltipPosition(cursor, size, viewport)` — coloca el tooltip del grafo junto al cursor, volteándolo y acotándolo para que no se salga de la ventana.
