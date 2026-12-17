@@ -4,7 +4,7 @@ Pestaña "Planear Horario" — segunda vista de la app (toggle en `App.tsx`, sin
 
 ## `ScheduleTab.tsx`
 
-- Filtra `planData` por `userState[id].planeada === true` → lista de materias a planear horario (`plannedCourseIds`). Se combina con `manualCourseIds` (ver `MateriaSearchBar.tsx` abajo) en `allTrackedCourseIds = [...plannedCourseIds, ...manualCourseIds]` — esa es la lista que realmente se dibuja, se colorea y se exporta; `plannedCourseIds` solo (sin las manuales) ya no se usa para nada visual.
+- La lista que se dibuja la arma `trackedCourseIds` (`src/algorithms/trackedCourses.ts`) según la pestaña activa: una Opción lista las Planeadas + buscadas + todo lo que tenga elegido (aunque la materia ya no sea Planeada); Llevando lista solo las marcadas Llevando + sus buscadas. Se oculta "Auto-asignar" en Llevando, y en las Opciones aparece "Llevar este horario" (`copyToLlevando` + `markLlevando`, con `window.confirm`). Si ninguna materia de Llevando tiene grupos en el periodo abierto, avisa y ofrece el periodo con más grupos (`periodoConGruposDe`, `src/data/horariosLoader.ts`). El Excel usa un solo orden de colores para todas las hojas.
 - Selector de periodo (`<select>`, solo visible si `horarioPeriodos.length > 1`) → `setPeriodo(slug)` del store. Por defecto se carga el último periodo publicado (ver store).
 - Cada materia trackeada tiene un color fijo de `coursePalette.ts` (`getCourseColor(courseId, allTrackedCourseIds)`), mostrado como punto de color junto al nombre y como fondo de la fila cuando el grupo está seleccionado.
 - Por materia sin grupos para el periodo elegido: mensaje "Sin grupos programados..." (no hay textarea/importación manual).
@@ -23,9 +23,9 @@ Las materias agregadas así (`manualCourseIds`) se dibujan con el mismo código 
 
 ## `ScheduleOptionsBar.tsx`
 
-Selector de "horarios guardados" (`SavedSchedule[]`) del periodo activo — pensado para cuando un grupo se cierra y hay que rearmar con otra combinación sin perder la anterior. Un tab por horario (`setActiveSchedule`), y sobre el tab activo: renombrar (✎), duplicar (⧉, útil como respaldo antes de intentar inscribirse), eliminar (×, oculto si solo queda uno — siempre debe existir al menos un horario por periodo) y "+ Nueva opción". Usa `window.prompt`/`window.confirm` nativos en vez de un modal propio — consistente con mantener esta feature simple.
+Selector de "horarios guardados" (`SavedSchedule[]`) del periodo activo — pensado para cuando un grupo se cierra y hay que rearmar con otra combinación sin perder la anterior. Un tab por horario (`setActiveSchedule`); "◐ Llevando" (índigo #5762D5, fija, primera, sin editar) y, sobre la Opción activa: renombrar (✎), duplicar (⧉, útil como respaldo antes de intentar inscribirse), eliminar (×, oculto si solo queda uno — siempre debe existir al menos un horario por periodo) y "+ Nueva opción". Usa `window.prompt`/`window.confirm` nativos en vez de un modal propio — consistente con mantener esta feature simple.
 
-Botón "Limpiar horario" → `clearPeriodoSchedule()` del store, con `window.confirm` previo (destructivo). Resetea **todo el periodo activo**: vuelve a un solo horario "Opción A" vacío y borra `manualCourseIdsByPeriodo` de ese periodo — no toca otros periodos. Existe porque `scheduleStore` es independiente de `curriculumStore` (ver `src/store/CLAUDE.md`): cambiar de plan/generación en `PlanSelector.tsx` nunca limpia el horario por sí solo, así que este botón es la vía manual para "empezar de cero" después de cambiar de plan.
+Botón "Limpiar horario" → `clearPeriodoSchedule()` del store, con `window.confirm` previo (destructivo). Resetea **las Opciones del periodo activo**: vuelve a una sola "Opción A" vacía y borra `manualCourseIdsByPeriodo` de ese periodo (Llevando no se toca) — no toca otros periodos. Existe porque `scheduleStore` es independiente de `curriculumStore` (ver `src/store/CLAUDE.md`): cambiar de plan/generación en `PlanSelector.tsx` nunca limpia el horario por sí solo, así que este botón es la vía manual para "empezar de cero" después de cambiar de plan.
 
 ## `coursePalette.ts`
 

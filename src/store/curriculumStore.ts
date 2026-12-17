@@ -75,6 +75,16 @@ export const useCurriculumStore = create<CurriculumState>()(
 
       toggleLlevando: (courseId) => applyMark('llevando', courseId),
 
+      markLlevando: (courseIds) => {
+        const { planData, userState } = get()
+        if (!planData) return
+        let next = userState
+        for (const id of courseIds) {
+          if (!next[id]?.llevando) next = toggleMark('llevando', id, planData, next)
+        }
+        set({ userState: next, validationErrors: validateTopology(planData, next) })
+      },
+
       approveLlevando: () => {
         const { planData, userState } = get()
         if (!planData) return

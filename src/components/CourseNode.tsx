@@ -66,7 +66,7 @@ function CourseNode({ data }: NodeProps) {
     : isApproved
       ? { background: '#1E5E4B', border: 'none', color: '#FCFAF8' }
       : isLlevando
-        ? { background: '#FCFAF8', border: '2px solid #B45309', color: '#92400E' }
+        ? { background: '#FCFAF8', border: '2px solid #5762D5', color: '#5762D5' }
         : isPlanned
           ? { background: '#FCFAF8', border: '2px solid #8C5E58', color: '#8C5E58' }
           : isAvailable
@@ -94,7 +94,7 @@ function CourseNode({ data }: NodeProps) {
         onClick={(e) => e.stopPropagation()}
       >
         <MarkButton icon="✓" label="Aprobada" color="#1E5E4B" active={isApproved} anyActive={anyMark} onClick={() => toggleApproval(course.id)} />
-        <MarkButton icon="◐" label="Llevando" color="#B45309" active={isLlevando} anyActive={anyMark} onClick={() => toggleLlevando(course.id)} />
+        <MarkButton icon="◐" label="Llevando" color="#5762D5" active={isLlevando} anyActive={anyMark} onClick={() => toggleLlevando(course.id)} />
         <MarkButton icon="→" label="Planeada" color="#8C5E58" active={isPlanned} anyActive={anyMark} onClick={() => togglePlanned(course.id)} />
       </div>
 

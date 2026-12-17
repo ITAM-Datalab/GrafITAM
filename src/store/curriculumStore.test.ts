@@ -125,3 +125,30 @@ describe('marcas de materias', () => {
     expect(marca('I')).toBe('nada')
   })
 })
+
+describe('markLlevando', () => {
+  beforeEach(() => store().loadPlan('test'))
+
+  it('marca varias a la vez y es idempotente', () => {
+    store().markLlevando(['I', 'II'])
+    store().markLlevando(['I', 'II'])
+    expect([marca('I'), marca('II')]).toEqual(['llevando', 'llevando'])
+  })
+
+  it('no quita Llevando a la que ya lo tenía (a diferencia de toggleLlevando)', () => {
+    store().toggleLlevando('I')
+    store().markLlevando(['I'])
+    expect(marca('I')).toBe('llevando')
+  })
+
+  it('pasa de Planeada a Llevando, incluido el correquisito', () => {
+    store().togglePlanned('C')
+    store().markLlevando(['C'])
+    expect([marca('C'), marca('LAB')]).toEqual(['llevando', 'llevando'])
+  })
+
+  it('una materia sin marca auto-aprueba sus prerrequisitos sin marca', () => {
+    store().markLlevando(['II'])
+    expect([marca('0'), marca('I'), marca('II')]).toEqual(['aprobada', 'aprobada', 'llevando'])
+  })
+})

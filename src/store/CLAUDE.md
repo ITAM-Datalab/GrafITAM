@@ -88,7 +88,7 @@ Una materia tiene **a lo más una** marca entre `aprobada`, `llevando` y `planea
 
 ## Schedule store (`scheduleStore.ts`)
 
-Tipos en `src/types/schedule.ts`: `ScheduleGroup` (un grupo/CRN de una materia — ver `src/components/schedule/CLAUDE.md` para el schema completo y de dónde sale el dato ahora, vía `horarios_scraper.py`), `ScheduleData = Record<courseId, ScheduleGroup[]>`, `SelectedGroups = Record<courseId, crn>`, `HorarioPeriodo` (metadato de un periodo scrapeado), `SavedSchedule` (`{ id, name, selectedGroups }` — un horario guardado con nombre, ej. "Opción A").
+Tipos en `src/types/schedule.ts`: `ScheduleGroup` (un grupo/CRN de una materia — ver `src/components/schedule/CLAUDE.md` para el schema completo y de dónde sale el dato ahora, vía `horarios_scraper.py`), `ScheduleData = Record<courseId, ScheduleGroup[]>`, `SelectedGroups = Record<courseId, crn>`, `HorarioPeriodo` (metadato de un periodo scrapeado), `SavedSchedule` (`{ id, name, kind?, selectedGroups }` — un horario guardado con nombre, ej. "Opción A"; `kind: 'llevando'` es la pestaña fija "Llevando", siempre primera de cada periodo, que no se renombra, duplica ni borra).
 
 `groupsByCourse` ya **no** se llena a mano — se deriva de los JSON bundleados en `jsonHorarios/` vía `loadHorariosForPeriodo` (`src/data/horariosLoader.ts`), según el periodo seleccionado.
 
@@ -96,7 +96,7 @@ Tipos en `src/types/schedule.ts`: `ScheduleGroup` (un grupo/CRN de una materia �
 
 `schedulesByPeriodo: Record<periodoSlug, SavedSchedule[]>` + `activeScheduleIdByPeriodo: Record<periodoSlug, id>` son la fuente de verdad — permiten guardar varias combinaciones con nombre por periodo (útil cuando un grupo se cierra y hay que rearmar sin perder la opción anterior). `selectedGroups` se mantiene como **espejo de conveniencia** del horario activo del periodo actual, para que `ScheduleTab.tsx`/`ScheduleCalendar.tsx` lo sigan leyendo sin cambios — todas las acciones que lo modifican (`selectGroup`, `clearGroup`, `autoAssign`, `resetSchedule`) escriben primero en `schedulesByPeriodo[periodo]` vía el helper interno `writeActiveSelectedGroups` (closure local en el store, no expuesto en `ScheduleState`) y luego actualizan el espejo.
 
-`ensureSchedules(...)` (función pura fuera del store) garantiza que todo periodo tenga **al menos un horario** ("Opción A" por defecto) y un activo válido — se llama en `setPeriodo` y en `onRehydrateStorage`, así que un usuario que nunca toca la multi-selección no nota diferencia con el comportamiento anterior.
+`ensureSchedules(...)` (función pura fuera del store) garantiza que todo periodo tenga la pestaña **Llevando** primero (también migra estados guardados antes de que existiera) y **al menos una Opción** ("Opción A" por defecto), con un activo válido (por defecto la primera Opción) — se llama en `setPeriodo` y en `onRehydrateStorage`, así que un usuario que nunca toca la multi-selección no nota diferencia con el comportamiento anterior.
 
 ### Persistencia (`partialize`)
 
@@ -108,7 +108,7 @@ Persisten `selectedPeriodo`, `defaultPeriodoVisto`, `schedulesByPeriodo` y `acti
 - `selectGroup(courseId, crn)` / `clearGroup(courseId)` — el usuario elige a mano qué grupo llevar por materia, sobre el horario activo.
 - `autoAssign(courseIds)` — corre `autoAssignSchedule` (`src/algorithms/scheduleAssign.ts`) sobre el subconjunto de `groupsByCourse` filtrado a `courseIds` y **reemplaza** el `selectedGroups` del horario activo con el resultado. Ver nota de `scheduleAssign.ts` en `src/algorithms/CLAUDE.md` sobre por qué `courseIds` es obligatorio.
 - `resetSchedule()` — limpia el `selectedGroups` del horario activo (no toca `groupsByCourse` ni otros horarios guardados).
-- `clearPeriodoSchedule()` — resetea **todo** el periodo activo: reemplaza `schedulesByPeriodo[periodo]` por un solo `SavedSchedule` vacío ("Opción A"), lo vuelve activo, y vacía `manualCourseIdsByPeriodo[periodo]`. No toca otros periodos. Pensado como "empezar de cero" manual, ya que cambiar de plan en `curriculumStore` nunca dispara esto (dominios independientes, ver arriba).
+- `clearPeriodoSchedule()` — resetea **todo** el periodo activo: reemplaza las Opciones de `schedulesByPeriodo[periodo]` por una sola vacía ("Opción A"), la vuelve activa, y vacía `manualCourseIdsByPeriodo[periodo]`. **No toca Llevando** ni `manualLlevandoIdsByPeriodo`. No toca otros periodos. Pensado como "empezar de cero" manual, ya que cambiar de plan en `curriculumStore` nunca dispara esto (dominios independientes, ver arriba).
 - `createSchedule(name?)` — agrega un `SavedSchedule` vacío al periodo actual y lo vuelve activo.
 - `renameSchedule(id, name)` / `deleteSchedule(id)` — `deleteSchedule` es no-op si es el último horario del periodo (siempre debe quedar al menos uno).
 - `duplicateSchedule(id, newName?)` — clona un horario existente (incluye su `selectedGroups`) como uno nuevo activo; pensado como respaldo antes de intentar inscribirse.
@@ -116,7 +116,9 @@ Persisten `selectedPeriodo`, `defaultPeriodoVisto`, `schedulesByPeriodo` y `acti
 
 ### Materias agregadas por búsqueda (optativas fuera del plan)
 
-`manualCourseIdsByPeriodo: Record<periodoSlug, string[]>` (persiste, sin invariante que reparar en `onRehydrateStorage` a diferencia de `schedulesByPeriodo` — una lista vacía es válida). Guarda claves de materias que el usuario agregó a mano vía `MateriaSearchBar.tsx` (típicamente optativas, que `jsonPEs/` no incluye — ver `src/components/schedule/CLAUDE.md`), separado de `plannedCourseIds` porque esas materias no viven en `useCurriculumStore`.
+`copyToLlevando(sourceId, planCourseIds)` copia los grupos elegidos de una Opción a Llevando (`computeEnrollment`, `src/algorithms/enrollment.ts`): conserva lo que Llevando ya tenía, reemplaza solo lo que coincide y pasa las materias fuera del plan a `manualLlevandoIdsByPeriodo`. La Opción no cambia; marcar las materias como Llevando lo orquesta `ScheduleTab.tsx` con `markLlevando` de `curriculumStore` (los stores no se leen entre sí).
+
+`manualLlevandoIdsByPeriodo` es la lista de buscadas de la pestaña Llevando; `addManualCourse`/`removeManualCourse` escriben en la de la pestaña activa. `manualCourseIdsByPeriodo: Record<periodoSlug, string[]>` (persiste, sin invariante que reparar en `onRehydrateStorage` a diferencia de `schedulesByPeriodo` — una lista vacía es válida). Guarda claves de materias que el usuario agregó a mano vía `MateriaSearchBar.tsx` (típicamente optativas, que `jsonPEs/` no incluye — ver `src/components/schedule/CLAUDE.md`), separado de `plannedCourseIds` porque esas materias no viven en `useCurriculumStore`.
 
 - `addManualCourse(courseId)` — agrega la clave al periodo actual (no-op si ya está trackeada).
 - `removeManualCourse(courseId)` — la quita **y** llama a `clearGroup(courseId)` — si no se limpia la selección, `selectedGroupObjects` la seguiría mostrando en el calendario aunque ya no esté en la lista del sidebar, porque `groupsByCourse` sigue teniendo esa materia (trae todo el catálogo del periodo, no solo lo trackeado).

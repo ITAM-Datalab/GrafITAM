@@ -28,6 +28,8 @@ export interface CurriculumState {
   toggleApproval: (courseId: string) => void
   togglePlanned: (courseId: string) => void
   toggleLlevando: (courseId: string) => void
+  /** Marca como Llevando las que no lo estén (a diferencia de toggleLlevando, no alterna). */
+  markLlevando: (courseIds: string[]) => void
   approveLlevando: () => void
   setPlannedSemester: (courseId: string, sem: number) => void
   resetPlan: () => void

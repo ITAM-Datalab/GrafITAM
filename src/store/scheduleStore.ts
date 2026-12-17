@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import type { ScheduleState, SavedSchedule, SelectedGroups } from '../types/schedule'
 import { autoAssignSchedule } from '../algorithms/scheduleAssign'
+import { computeEnrollment } from '../algorithms/enrollment'
 import { defaultPeriodoSlug, horarioPeriodos, loadHorariosForPeriodo } from '../data/horariosLoader'
 import { resolvePeriodoInicial } from '../algorithms/periodoInicial'
 
@@ -11,18 +12,30 @@ function defaultSchedule(name = 'Opción A'): SavedSchedule {
   return { id: genId(), name, selectedGroups: {} }
 }
 
-function ensureSchedules(
+function llevandoSchedule(): SavedSchedule {
+  return { id: genId(), name: 'Llevando', kind: 'llevando', selectedGroups: {} }
+}
+
+const isOpcion = (s: SavedSchedule) => s.kind !== 'llevando'
+
+/**
+ * Todo periodo tiene la pestaña Llevando primero (también migra estados guardados antes
+ * de que existiera) y al menos una Opción. Por defecto queda activa la primera Opción.
+ */
+export function ensureSchedules(
   schedulesByPeriodo: Record<string, SavedSchedule[]>,
   activeScheduleIdByPeriodo: Record<string, string>,
   periodo: string,
 ): { schedules: SavedSchedule[]; activeId: string } {
-  let schedules = schedulesByPeriodo[periodo]
-  if (!schedules || schedules.length === 0) {
-    schedules = [defaultSchedule()]
-  }
+  const existing = schedulesByPeriodo[periodo] ?? []
+  const llevando = existing.find((s) => s.kind === 'llevando') ?? llevandoSchedule()
+  let opciones = existing.filter(isOpcion)
+  if (opciones.length === 0) opciones = [defaultSchedule()]
+  const schedules = [llevando, ...opciones]
+
   let activeId = activeScheduleIdByPeriodo[periodo]
   if (!activeId || !schedules.some((s) => s.id === activeId)) {
-    activeId = schedules[0].id
+    activeId = opciones[0].id
   }
   return { schedules, activeId }
 }
@@ -42,6 +55,12 @@ export const useScheduleStore = create<ScheduleState>()(
         })
       }
 
+      const activeSchedule = () => {
+        const { selectedPeriodo, schedulesByPeriodo, activeScheduleIdByPeriodo } = get()
+        if (!selectedPeriodo) return undefined
+        return schedulesByPeriodo[selectedPeriodo]?.find((s) => s.id === activeScheduleIdByPeriodo[selectedPeriodo])
+      }
+
       return {
         selectedPeriodo: null,
         groupsByCourse: {},
@@ -49,6 +68,7 @@ export const useScheduleStore = create<ScheduleState>()(
         schedulesByPeriodo: {},
         activeScheduleIdByPeriodo: {},
         manualCourseIdsByPeriodo: {},
+        manualLlevandoIdsByPeriodo: {},
 
         setPeriodo: (slug) => {
           const { schedulesByPeriodo, activeScheduleIdByPeriodo } = get()
@@ -93,9 +113,11 @@ export const useScheduleStore = create<ScheduleState>()(
         clearPeriodoSchedule: () => {
           const { selectedPeriodo, schedulesByPeriodo, activeScheduleIdByPeriodo, manualCourseIdsByPeriodo } = get()
           if (!selectedPeriodo) return
+          // Llevando no se toca: es el estado actual, no un borrador.
           const fresh = defaultSchedule()
+          const llevando = (schedulesByPeriodo[selectedPeriodo] ?? []).find((s) => s.kind === 'llevando') ?? llevandoSchedule()
           set({
-            schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: [fresh] },
+            schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: [llevando, fresh] },
             activeScheduleIdByPeriodo: { ...activeScheduleIdByPeriodo, [selectedPeriodo]: fresh.id },
             manualCourseIdsByPeriodo: { ...manualCourseIdsByPeriodo, [selectedPeriodo]: [] },
             selectedGroups: {},
@@ -106,7 +128,7 @@ export const useScheduleStore = create<ScheduleState>()(
           const { selectedPeriodo, schedulesByPeriodo, activeScheduleIdByPeriodo } = get()
           if (!selectedPeriodo) return
           const schedules = schedulesByPeriodo[selectedPeriodo] ?? []
-          const schedule = defaultSchedule(name?.trim() || `Opción ${schedules.length + 1}`)
+          const schedule = defaultSchedule(name?.trim() || `Opción ${schedules.filter(isOpcion).length + 1}`)
           const nextSchedules = [...schedules, schedule]
           set({
             schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: nextSchedules },
@@ -119,7 +141,7 @@ export const useScheduleStore = create<ScheduleState>()(
           const { selectedPeriodo, schedulesByPeriodo } = get()
           if (!selectedPeriodo || !name.trim()) return
           const schedules = (schedulesByPeriodo[selectedPeriodo] ?? []).map((s) =>
-            s.id === id ? { ...s, name: name.trim() } : s,
+            s.id === id && isOpcion(s) ? { ...s, name: name.trim() } : s,
           )
           set({ schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: schedules } })
         },
@@ -128,14 +150,17 @@ export const useScheduleStore = create<ScheduleState>()(
           const { selectedPeriodo, schedulesByPeriodo, activeScheduleIdByPeriodo } = get()
           if (!selectedPeriodo) return
           const schedules = schedulesByPeriodo[selectedPeriodo] ?? []
-          if (schedules.length <= 1) return
+          const target = schedules.find((s) => s.id === id)
+          // Llevando no se borra, y siempre debe quedar al menos una Opción.
+          if (!target || !isOpcion(target) || schedules.filter(isOpcion).length <= 1) return
           const nextSchedules = schedules.filter((s) => s.id !== id)
           const wasActive = activeScheduleIdByPeriodo[selectedPeriodo] === id
-          const nextActiveId = wasActive ? nextSchedules[0].id : activeScheduleIdByPeriodo[selectedPeriodo]
+          const firstOpcion = nextSchedules.find(isOpcion)!
+          const nextActiveId = wasActive ? firstOpcion.id : activeScheduleIdByPeriodo[selectedPeriodo]
           set({
             schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: nextSchedules },
             activeScheduleIdByPeriodo: { ...activeScheduleIdByPeriodo, [selectedPeriodo]: nextActiveId },
-            ...(wasActive ? { selectedGroups: nextSchedules[0].selectedGroups } : {}),
+            ...(wasActive ? { selectedGroups: firstOpcion.selectedGroups } : {}),
           })
         },
 
@@ -144,7 +169,7 @@ export const useScheduleStore = create<ScheduleState>()(
           if (!selectedPeriodo) return
           const schedules = schedulesByPeriodo[selectedPeriodo] ?? []
           const source = schedules.find((s) => s.id === id)
-          if (!source) return
+          if (!source || !isOpcion(source)) return
           const copy: SavedSchedule = {
             id: genId(),
             name: newName?.trim() || `${source.name} (copia)`,
@@ -169,29 +194,51 @@ export const useScheduleStore = create<ScheduleState>()(
           })
         },
 
-        addManualCourse: (courseId) => {
-          const { selectedPeriodo, manualCourseIdsByPeriodo } = get()
+        copyToLlevando: (sourceId, planCourseIds) => {
+          const { selectedPeriodo, schedulesByPeriodo, activeScheduleIdByPeriodo, groupsByCourse, manualLlevandoIdsByPeriodo } = get()
           if (!selectedPeriodo) return
-          const current = manualCourseIdsByPeriodo[selectedPeriodo] ?? []
-          if (current.includes(courseId)) return
+          const schedules = schedulesByPeriodo[selectedPeriodo] ?? []
+          const source = schedules.find((s) => s.id === sourceId)
+          const llevando = schedules.find((s) => s.kind === 'llevando')
+          if (!source || !llevando || source.id === llevando.id) return
+
+          const manual = manualLlevandoIdsByPeriodo[selectedPeriodo] ?? []
+          const enrollment = computeEnrollment(
+            source.selectedGroups,
+            new Set(planCourseIds),
+            groupsByCourse,
+            llevando.selectedGroups,
+            manual,
+          )
+          const nextSchedules = schedules.map((s) => (s.id === llevando.id ? { ...s, selectedGroups: enrollment.nextGroups } : s))
           set({
-            manualCourseIdsByPeriodo: {
-              ...manualCourseIdsByPeriodo,
-              [selectedPeriodo]: [...current, courseId],
+            schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: nextSchedules },
+            manualLlevandoIdsByPeriodo: {
+              ...manualLlevandoIdsByPeriodo,
+              [selectedPeriodo]: [...manual, ...enrollment.manualCourses],
             },
+            ...(activeScheduleIdByPeriodo[selectedPeriodo] === llevando.id ? { selectedGroups: enrollment.nextGroups } : {}),
           })
         },
 
-        removeManualCourse: (courseId) => {
-          const { selectedPeriodo, manualCourseIdsByPeriodo } = get()
+        // El buscador escribe en la lista de la pestaña activa: Llevando tiene la suya.
+        addManualCourse: (courseId) => {
+          const { selectedPeriodo } = get()
           if (!selectedPeriodo) return
-          const current = manualCourseIdsByPeriodo[selectedPeriodo] ?? []
-          set({
-            manualCourseIdsByPeriodo: {
-              ...manualCourseIdsByPeriodo,
-              [selectedPeriodo]: current.filter((id) => id !== courseId),
-            },
-          })
+          const field = activeSchedule()?.kind === 'llevando' ? 'manualLlevandoIdsByPeriodo' : 'manualCourseIdsByPeriodo'
+          const lists = get()[field]
+          const current = lists[selectedPeriodo] ?? []
+          if (current.includes(courseId)) return
+          set({ [field]: { ...lists, [selectedPeriodo]: [...current, courseId] } })
+        },
+
+        removeManualCourse: (courseId) => {
+          const { selectedPeriodo } = get()
+          if (!selectedPeriodo) return
+          const field = activeSchedule()?.kind === 'llevando' ? 'manualLlevandoIdsByPeriodo' : 'manualCourseIdsByPeriodo'
+          const lists = get()[field]
+          const current = lists[selectedPeriodo] ?? []
+          set({ [field]: { ...lists, [selectedPeriodo]: current.filter((id) => id !== courseId) } })
           get().clearGroup(courseId)
         },
       }
@@ -205,6 +252,7 @@ export const useScheduleStore = create<ScheduleState>()(
         schedulesByPeriodo: state.schedulesByPeriodo,
         activeScheduleIdByPeriodo: state.activeScheduleIdByPeriodo,
         manualCourseIdsByPeriodo: state.manualCourseIdsByPeriodo,
+        manualLlevandoIdsByPeriodo: state.manualLlevandoIdsByPeriodo,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return

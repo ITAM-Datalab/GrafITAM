@@ -197,7 +197,7 @@ export default function PlanSelector() {
         >
           {creditProgress.approved} / {creditProgress.total} cr. ({creditProgress.pct}%)
           {creditProgress.materiasLlevando > 0 && (
-            <span style={{ color: '#92400E' }}> · +{creditProgress.llevando} llevando</span>
+            <span style={{ color: '#5762D5' }}> · +{creditProgress.llevando} llevando</span>
           )}
         </span>
       )}
@@ -208,7 +208,7 @@ export default function PlanSelector() {
             <button
               onClick={handleApproveLlevando}
               className="text-xs px-3 py-0.5 rounded-full border transition-colors"
-              style={{ color: '#92400E', borderColor: '#B45309' }}
+              style={{ color: '#5762D5', borderColor: '#5762D5' }}
             >
               Aprobar las que llevo
             </button>

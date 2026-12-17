@@ -210,7 +210,7 @@ export default function FlowCanvas() {
         <MiniMap
           nodeColor={(n) => {
             const state = userState[(n.data as CourseNodeData).course?.id]
-            return state?.aprobada ? '#1E5E4B' : state?.llevando ? '#B45309' : '#FCFAF8'
+            return state?.aprobada ? '#1E5E4B' : state?.llevando ? '#5762D5' : '#FCFAF8'
           }}
           maskColor="rgba(237,232,200,0.6)"
         />
@@ -256,7 +256,7 @@ export default function FlowCanvas() {
                   Prerrequisitos
                 </div>
                 {prereqs.map((p) => (
-                  <div key={p.id} style={{ color: p.aprobada ? '#22C55E' : p.llevando ? '#FBBF24' : '#FCA5A5', marginBottom: 3 }}>
+                  <div key={p.id} style={{ color: p.aprobada ? '#22C55E' : p.llevando ? '#A5ABF0' : '#FCA5A5', marginBottom: 3 }}>
                     {p.aprobada ? '✓' : p.llevando ? '◐' : '✗'} {p.nombre}
                   </div>
                 ))}

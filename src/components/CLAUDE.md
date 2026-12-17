@@ -10,7 +10,7 @@ Nodo del grafo. Recibe `data.course: Course` vía ReactFlow y suscribe al store 
 |--------|-------|-------|-------------|
 | Error topológico | #FCFAF8 | 2px dashed #8C5E58 | #8C5E58 |
 | Aprobada | #1E5E4B | none | #FCFAF8 |
-| Llevando | #FCFAF8 | 2px solid #B45309 | #92400E |
+| Llevando | #FCFAF8 | 2px solid #5762D5 | #5762D5 |
 | Planeada | #FCFAF8 | 2px solid #8C5E58 | #8C5E58 |
 | Disponible | #FCFAF8 | 2px solid #22C55E | #15803D |
 | Disponible si pasas | #FCFAF8 | 2px dashed #22C55E | #15803D |
