@@ -57,7 +57,7 @@ Si algún día se agregan PDFs nuevos a `2025_01/` (programa o letra nueva), est
 Mismo patrón que `loader.ts` pero para horarios: `import.meta.glob('/jsonHorarios/*.json', { eager: true, import: 'default' })`, embebido al bundle, sin fetch en runtime. Ver `src/components/schedule/CLAUDE.md` para el pipeline completo (`horarios_scraper.py`) que genera estos JSON.
 
 - `horarioPeriodos: HorarioPeriodo[]` — el manifiesto `jsonHorarios/index.json` (filtrado del glob por nombre de archivo).
-- `defaultPeriodoSlug()` — el último periodo del manifiesto (el más reciente en aparecer en el menú de ITACA).
+- `defaultPeriodoSlug()` — el último periodo del manifiesto (el más reciente por año y temporada; el orden lo pone `horarios_scraper.py`).
 - `loadHorariosForPeriodo(slug): ScheduleData` — resuelve `jsonHorarios/{slug}.json` e inyecta `courseId` en cada `ScheduleGroup` (el JSON fuente lo omite porque ya es la clave del `Record`).
 
 Consumido por `scheduleStore.ts`, no directamente por componentes (excepto `horarioPeriodos` en `ScheduleTab.tsx` para poblar el selector de periodo).

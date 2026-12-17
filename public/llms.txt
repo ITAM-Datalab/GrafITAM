@@ -9,7 +9,7 @@ GrafItam permite a estudiantes y aspirantes del ITAM explorar el grafo completo 
 - Selección de programa (carrera), generación (plan de estudios por año) y área de concentración cuando aplica.
 - Grafo visual de materias con aristas dirigidas para prerrequisitos y líneas para correquisitos.
 - Seguimiento de progreso: créditos aprobados sobre el total del plan.
-- Pestaña "Planear Horario": importa horarios y grupos (CRN) reales del sistema ITACA del ITAM y arma un horario semanal sin traslapes para las materias planeadas.
+- Pestaña "Planear Horario": usa los horarios y grupos publicados de cada periodo (vía horariositam.com) y arma un horario semanal sin traslapes para las materias planeadas.
 
 ## Cobertura
 

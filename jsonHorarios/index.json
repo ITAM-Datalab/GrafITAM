@@ -3,7 +3,15 @@
     "slug": "otono_2026_licenciatura",
     "label": "OTOÑO 2026 LICENCIATURA",
     "sCode": "3077",
-    "scrapedAt": "2026-11-08T18:21:35.649944+00:00",
-    "materiasConGrupos": 91
+    "scrapedAt": "2026-11-08T02:10:36.676654+00:00",
+    "materiasConGrupos": 522
+  },
+  {
+    "slug": "primavera_2027_licenciatura",
+    "label": "PRIMAVERA 2027 LICENCIATURA",
+    "sCode": "",
+    "scrapedAt": "2026-12-08T03:49:23+00:00",
+    "materiasConGrupos": 551,
+    "sinCrn": true
   }
 ]

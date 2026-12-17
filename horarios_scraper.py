@@ -1,173 +1,214 @@
-"""Scrapea horarios/CRN de todos los periodos LICENCIATURA vigentes en ITACA (ITAM).
+"""Descarga los horarios del periodo LICENCIATURA vigente desde horariositam.com.
 
-Genera un JSON por periodo en jsonHorarios/{slug}.json con forma
-Record<courseId, ScheduleGroup[]> (mismo schema que src/types/schedule.ts),
-mas un manifiesto jsonHorarios/index.json con la lista de periodos disponibles.
+Genera jsonHorarios/{slug}.json con forma Record<courseId, ScheduleGroup[]> (mismo
+schema que src/types/schedule.ts) y actualiza el manifiesto jsonHorarios/index.json.
 
-No requiere login: "Servicios no personalizados" es publico. Los codigos de
-periodo (?s=NNNN) cambian cada semestre, por eso se descubren leyendo el menu
-en cada corrida en vez de quedar fijos en el codigo.
+La fuente es un JS estatico que declara `periodo`, `actualizado` y `clases`; los
+literales se parsean como JSON, nunca se ejecuta el JS. Solo stdlib.
+
+La fuente no publica CRN: `crn` se llena con el numero de grupo (unico dentro de
+la materia) y el periodo se marca `sinCrn` para que la UI no lo muestre como CRN.
+
+Si algo no cuadra (formato distinto, caida brusca de grupos) termina con error
+sin escribir ningun archivo.
 """
+import argparse
 import json
 import os
 import re
-import subprocess
 import sys
-import time
+import urllib.request
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
-try:
-    import requests
-except ImportError:
-    subprocess.run([sys.executable, "-m", "pip", "install", "requests"], check=True)
-    import requests
-
-try:
-    from bs4 import BeautifulSoup
-except ImportError:
-    subprocess.run([sys.executable, "-m", "pip", "install", "beautifulsoup4"], check=True)
-    from bs4 import BeautifulSoup
-
-BASE = "https://itaca2.itam.mx:8443/b9prod/edsup"
-MENU_URL = f"{BASE}/BWZKSENP.P_MenuServNoPers"
-HORARIOS1_URL = f"{BASE}/BWZKSENP.P_Horarios1"
-HORARIOS2_URL = f"{BASE}/BWZKSENP.P_Horarios2"
-
+FUENTE_URL = "https://horariositam.com/js/datos/datos_index.js"
 OUT_DIR = "jsonHorarios"
-REQUEST_DELAY = 0.35  # segundos entre requests, para no saturar el servidor de ITAM
-HEADERS = {"User-Agent": "GrafItam-horarios-scraper/1.0 (+https://github.com/BraulioLoz/GrafITAM)"}
+HEADERS = {"User-Agent": "GrafItam-horarios-scraper/2.0"}
 
-PERIODO_RE = re.compile(
-    r'href=BWZKSENP\.P_Horarios1\?s=(\d+)[^>]*>\s*-\s*Horarios para el per[ií]odo\s*(.*?)\s*</a>',
-    re.IGNORECASE,
-)
-DIA_RE = re.compile(r'LU|MA|MI|JU|VI|SA|DO')
+MIN_GRUPOS = 20  # piso absoluto para un periodo nunca visto; bajo porque verano es chico (2026: 55 grupos)
+MAX_CAIDA_PCT = 30  # contra el JSON existente del mismo periodo
+
+LAB_SUFIJO = "-LAB"
+PREFIJO_CLAVE_RE = re.compile(r"^[A-Z]+-\d+-")
+TEMPORADAS = {"PRIMAVERA": 0, "VERANO": 1, "OTOÑO": 2}
+
+
+class FuenteInvalida(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Fuente:
+    periodo: str
+    actualizado: str  # ISO 8601 UTC
+    clases: dict
+
+
+def descargar() -> str:
+    request = urllib.request.Request(FUENTE_URL, headers=HEADERS)
+    with urllib.request.urlopen(request, timeout=30) as resp:
+        return resp.read().decode("utf-8")
+
+
+def _literal(body: str, nombre: str):
+    match = re.search(rf"\b(?:var|let|const)\s+{nombre}\s*=\s*", body)
+    if not match:
+        raise FuenteInvalida(f"no se encontro la variable `{nombre}`")
+    try:
+        return json.JSONDecoder().raw_decode(body, match.end())[0]
+    except ValueError as e:
+        raise FuenteInvalida(f"`{nombre}` no es JSON valido: {e}") from e
+
+
+def parse_js(body: str) -> Fuente:
+    periodo = _literal(body, "periodo")
+    clases = _literal(body, "clases")
+    try:
+        momento = datetime.fromtimestamp(float(_literal(body, "actualizado")) / 1000, timezone.utc)
+    except (TypeError, ValueError, OverflowError) as e:
+        raise FuenteInvalida(f"`actualizado` no es un timestamp en ms: {e}") from e
+    if not isinstance(periodo, str) or not isinstance(clases, dict) or not clases:
+        raise FuenteInvalida("`periodo` debe ser string y `clases` un objeto no vacio")
+    return Fuente(periodo, momento.isoformat(timespec="seconds"), clases)
+
+
+def _convertir_grupo(clave: str, g: dict) -> dict:
+    try:
+        row = {
+            "crn": g["grupo"],
+            "grupo": g["grupo"],
+            "nombre": PREFIJO_CLAVE_RE.sub("", g["nombre"]),
+            "profesor": g["profesor"],
+            "horario": g["horario"],
+            "dias": " ".join(g["dias"]),
+            "salon": g["salon"],
+            "campus": g["campus"],
+        }
+    except (KeyError, TypeError) as e:
+        raise FuenteInvalida(f"grupo con formato inesperado en {clave}: {e!r}") from e
+    if not re.fullmatch(r"\d{1,2}:\d{2}-\d{1,2}:\d{2}", row["horario"]) or not row["dias"]:
+        raise FuenteInvalida(f"horario o dias inesperados en {clave} grupo {row['grupo']}")
+    return row
+
+
+def transformar(fuente: Fuente) -> dict[str, list[dict]]:
+    if "LICENCIATURA" not in fuente.periodo.upper():
+        raise FuenteInvalida(f"el periodo publicado no es de licenciatura: {fuente.periodo!r}")
+
+    data: dict[str, list[dict]] = {}
+    for clave, materia in fuente.clases.items():
+        grupos = materia.get("grupos") if isinstance(materia, dict) else None
+        if not isinstance(grupos, list):
+            raise FuenteInvalida(f"{clave} no trae la lista `grupos`")
+        rows = [_convertir_grupo(clave, g) for g in grupos]
+        if len({r["grupo"] for r in rows}) != len(rows):
+            raise FuenteInvalida(f"{clave} trae numeros de grupo repetidos")
+        if rows:
+            data[clave] = rows
+
+    # Los labs vienen como materia aparte: X-LAB/001L es una sesion mas de X/001.
+    # Sin grupo de teoria con ese numero, el lab se queda como materia X-LAB.
+    for clave_lab in [c for c in data if c.endswith(LAB_SUFIJO)]:
+        teoria = data.get(clave_lab.removesuffix(LAB_SUFIJO), [])
+        por_numero = {r["grupo"]: r for r in teoria}
+        sueltos = []
+        for lab in data[clave_lab]:
+            pareja = por_numero.get(lab["grupo"].removesuffix("L"))
+            if pareja and lab["grupo"].endswith("L"):
+                teoria.append({**lab, "crn": pareja["crn"], "grupo": pareja["grupo"], "nombre": pareja["nombre"]})
+            else:
+                sueltos.append(lab)
+        if sueltos:
+            data[clave_lab] = sueltos
+        else:
+            del data[clave_lab]
+
+    return data
+
+
+def _contar_grupos(data: dict[str, list[dict]]) -> int:
+    return sum(len({r["crn"] for r in rows}) for rows in data.values())
+
+
+def validar_volumen(nuevo: dict, previo: dict | None) -> None:
+    n = _contar_grupos(nuevo)
+    if n < MIN_GRUPOS:
+        raise FuenteInvalida(f"solo {n} grupos, el minimo es {MIN_GRUPOS}")
+    if previo is not None:
+        antes = _contar_grupos(previo)
+        if n * 100 < antes * (100 - MAX_CAIDA_PCT):
+            raise FuenteInvalida(f"los grupos caerian de {antes} a {n} (maximo permitido: -{MAX_CAIDA_PCT}%)")
 
 
 def slugify(label: str) -> str:
     s = label.lower()
     for a, b in (("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u"), ("ñ", "n")):
         s = s.replace(a, b)
-    s = re.sub(r"[^a-z0-9]+", "_", s).strip("_")
-    return s
+    return re.sub(r"[^a-z0-9]+", "_", s).strip("_")
 
 
-def normalize_dias(raw: str) -> str:
-    return " ".join(DIA_RE.findall(raw.upper()))
+def _orden_periodo(entrada: dict) -> tuple[int, int]:
+    label = entrada["label"].upper()
+    anio = re.search(r"\b(20\d{2})\b", label)
+    temporada = next((v for k, v in TEMPORADAS.items() if k in label), -1)
+    return (int(anio.group(1)) if anio else 0, temporada)
 
 
-def discover_periodos(session: "requests.Session") -> list[dict]:
-    """Lee el menu de servicios no personalizados y regresa los periodos LICENCIATURA."""
-    resp = session.get(MENU_URL, headers=HEADERS, timeout=30)
-    resp.raise_for_status()
-    periodos = []
-    for match in PERIODO_RE.finditer(resp.text):
-        s_code, label = match.group(1), match.group(2).strip()
-        if label.startswith("(") and label.endswith(")"):
-            label = label[1:-1].strip()
-        if "LICENCIATURA" not in label.upper():
-            continue
-        periodos.append({"sCode": s_code, "label": label})
-    return periodos
+def actualizar_indice(index: list[dict], entrada: dict) -> list[dict]:
+    otros = [e for e in index if e["slug"] != entrada["slug"]]
+    # El ultimo de la lista es el periodo default de la UI.
+    return sorted([*otros, entrada], key=_orden_periodo)
 
 
-def fetch_materias(session: "requests.Session", s_code: str) -> list[str]:
-    """Lee el <select name=txt_materia> de P_Horarios1 para un periodo dado."""
-    resp = session.get(HORARIOS1_URL, params={"s": s_code}, headers=HEADERS, timeout=30)
-    resp.raise_for_status()
-    soup = BeautifulSoup(resp.text, "html.parser")
-    select = soup.find("select", attrs={"name": "txt_materia"})
-    if select is None:
-        return []
-    return [opt.get_text(strip=True) for opt in select.find_all("option") if opt.get_text(strip=True)]
+def _leer_json(path: str):
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
 
 
-def parse_grupos(html: str) -> dict[str, list[dict]]:
-    """Parsea la tabla de resultados de P_Horarios2 a ScheduleGroup[] por courseId."""
-    soup = BeautifulSoup(html, "html.parser")
-    table = soup.find("table", attrs={"border": "1"})
-    result: dict[str, list[dict]] = {}
-    if table is None:
-        return result
-    rows = table.find_all("tr")[1:]  # se salta el header
-    for row in rows:
-        cells = [c.get_text(" ", strip=True) for c in row.find_all("td")]
-        if len(cells) < 12:
-            continue
-        depto, clave, grupo, crn, _tipo, nombre, profesor, _creditos, horario, dias, salon, campus = cells[:12]
-        course_id = f"{depto}-{clave}"
-        group = {
-            "crn": crn,
-            "grupo": grupo,
-            "nombre": nombre,
-            "profesor": profesor,
-            "horario": horario,
-            "dias": normalize_dias(dias),
-            "salon": salon,
-            "campus": campus,
-        }
-        result.setdefault(course_id, []).append(group)
-    return result
+def _escribir_json(path: str, valor, **kwargs) -> None:
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(valor, f, ensure_ascii=False, indent=2, **kwargs)
+    os.replace(path + ".tmp", path)
 
 
-def scrape_periodo(session: "requests.Session", periodo: dict) -> dict[str, list[dict]]:
-    s_code = periodo["sCode"]
-    materias = fetch_materias(session, s_code)
-    data: dict[str, list[dict]] = {}
-    total = len(materias)
-    print(f"  {periodo['label']}: {total} materias")
-    for i, materia in enumerate(materias, start=1):
-        time.sleep(REQUEST_DELAY)
-        try:
-            resp = session.post(
-                HORARIOS2_URL,
-                data={"s": s_code, "txt_materia": materia},
-                headers=HEADERS,
-                timeout=30,
-            )
-            resp.raise_for_status()
-        except requests.RequestException as e:
-            print(f"    [{i}/{total}] ERROR {materia}: {e}")
-            continue
-        for course_id, groups in parse_grupos(resp.text).items():
-            data.setdefault(course_id, []).extend(groups)
-        if i % 50 == 0:
-            print(f"    [{i}/{total}] procesadas")
-    return data
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--archivo", help="usar una copia local de datos_index.js en vez de descargar")
+    parser.add_argument("--salida", default=OUT_DIR, help=f"directorio de salida (default: {OUT_DIR})")
+    args = parser.parse_args(argv)
 
-
-def main():
-    os.makedirs(OUT_DIR, exist_ok=True)
-    session = requests.Session()
-
-    print("Descubriendo periodos LICENCIATURA vigentes...")
-    periodos = discover_periodos(session)
-    if not periodos:
-        print("No se encontraron periodos LICENCIATURA en el menu. Abortando.")
-        sys.exit(1)
-
-    index = []
-    for periodo in periodos:
-        slug = slugify(periodo["label"])
-        print(f"Scrapeando {periodo['label']} (s={periodo['sCode']})...")
-        data = scrape_periodo(session, periodo)
-        out_path = os.path.join(OUT_DIR, f"{slug}.json")
-        with open(out_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2, sort_keys=True)
-        index.append(
+    try:
+        if args.archivo:
+            with open(args.archivo, encoding="utf-8") as f:
+                body = f.read()
+        else:
+            body = descargar()
+        fuente = parse_js(body)
+        data = transformar(fuente)
+        slug = slugify(fuente.periodo)
+        out_path = os.path.join(args.salida, f"{slug}.json")
+        index_path = os.path.join(args.salida, "index.json")
+        validar_volumen(data, _leer_json(out_path))
+        index = actualizar_indice(
+            _leer_json(index_path) or [],
             {
                 "slug": slug,
-                "label": periodo["label"],
-                "sCode": periodo["sCode"],
-                "scrapedAt": datetime.now(timezone.utc).isoformat(),
+                "label": fuente.periodo,
+                "sCode": "",
+                "scrapedAt": fuente.actualizado,
                 "materiasConGrupos": len(data),
-            }
+                "sinCrn": True,
+            },
         )
-        print(f"  -> {out_path} ({len(data)} materias con grupos)")
+    except (FuenteInvalida, OSError, ValueError) as e:
+        sys.exit(f"ERROR: {e}\nNo se escribio ningun archivo.")
 
-    with open(os.path.join(OUT_DIR, "index.json"), "w", encoding="utf-8") as f:
-        json.dump(index, f, ensure_ascii=False, indent=2)
-    print(f"Listo. {len(index)} periodo(s) escritos en {OUT_DIR}/")
+    os.makedirs(args.salida, exist_ok=True)
+    _escribir_json(out_path, data, sort_keys=True)
+    _escribir_json(index_path, index)
+    print(f"{fuente.periodo}: {len(data)} materias, {_contar_grupos(data)} grupos -> {out_path}")
 
 
 if __name__ == "__main__":

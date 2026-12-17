@@ -1,6 +1,6 @@
 # GrafItam
 
-Visualizador interactivo de planes de estudio del ITAM basado en grafos DAG. El usuario selecciona un programa y generación; la app muestra el grafo de materias con sus prerrequisitos, y permite marcar materias como aprobadas y planear semestres futuros. Una segunda pestaña ("Planear Horario") permite, para las materias marcadas como planeadas, importar sus grupos/CRN de ITACA y armar un horario semanal sin traslapes (ver `src/components/schedule/CLAUDE.md`).
+Visualizador interactivo de planes de estudio del ITAM basado en grafos DAG. El usuario selecciona un programa y generación; la app muestra el grafo de materias con sus prerrequisitos, y permite marcar materias como aprobadas y planear semestres futuros. Una segunda pestaña ("Planear Horario") permite, para las materias marcadas como planeadas, ver sus grupos publicados y armar un horario semanal sin traslapes (ver `src/components/schedule/CLAUDE.md`).
 
 ## Stack
 
@@ -23,7 +23,7 @@ npm run build       # compila a dist/ (tsc + vite)
 npm run preview     # sirve dist/ localmente
 python txt_json.py  # regenera JSONs desde PDFs en 2025_01/
 python diagnostic.py # script de debug ad-hoc (parseo de CDA-A.pdf/CDA-B.pdf), no es parte del pipeline
-python horarios_scraper.py # scrapea horarios/CRN de ITACA para todos los periodos LICENCIATURA vigentes -> jsonHorarios/
+python horarios_scraper.py # descarga horarios del periodo LICENCIATURA vigente desde horariositam.com -> jsonHorarios/
 npm test            # vitest, corre los tests de src/algorithms/
 ```
 
@@ -34,7 +34,7 @@ GitHub Actions (`/.github/workflows/deploy.yml`) corre `npm run build` en cada p
 - `base: '/GrafITAM/'` en `vite.config.ts` debe coincidir exactamente con el nombre del repo en GitHub.
 - Habilitar Pages en Settings del repo → Source: **GitHub Actions** (no desde rama).
 
-Además, `/.github/workflows/scrape-horarios.yml` corre `horarios_scraper.py` diario (cron) + manualmente (`workflow_dispatch`); si `jsonHorarios/` cambió, commitea a `main` con `github-actions[bot]`, lo cual dispara `deploy.yml` y republica con datos frescos.
+Además, `/.github/workflows/scrape-horarios.yml` corre `horarios_scraper.py` diario (cron) + manualmente (`workflow_dispatch`); si `jsonHorarios/` cambió, commitea a `main` con `github-actions[bot]` y dispara `deploy.yml` explícitamente con `gh workflow run` (un push con `GITHUB_TOKEN` no dispara workflows `on: push`).
 
 ## Git — remotos
 
@@ -77,7 +77,7 @@ Recomendación práctica: pushear directo a `upstream` sin preocuparte por mante
 
 ## Schema JSON de los horarios
 
-`jsonHorarios/` — generado por `horarios_scraper.py` (scraping de ITACA, ver `src/components/schedule/CLAUDE.md`):
+`jsonHorarios/` — generado por `horarios_scraper.py` (fuente: horariositam.com; ITACA hasta nov-2026, ver `src/components/schedule/CLAUDE.md`):
 
 - `jsonHorarios/{slug}.json` — un archivo por periodo LICENCIATURA vigente, forma `Record<courseId, ScheduleGroup[]>` (sin el campo `courseId` dentro de cada grupo; se inyecta al cargar):
 
@@ -98,7 +98,7 @@ Recomendación práctica: pushear directo a `upstream` sin preocuparte por mante
 }
 ```
 
-- `jsonHorarios/index.json` — manifiesto `HorarioPeriodo[]`: `{ slug, label, sCode, scrapedAt, materiasConGrupos }`, en el orden de aparición en el menú de ITACA (el último es el periodo más reciente publicado, default de la UI).
+- `jsonHorarios/index.json` — manifiesto `HorarioPeriodo[]`: `{ slug, label, sCode, scrapedAt, materiasConGrupos }`, ordenado por año y temporada (el último es el periodo más reciente, default de la UI). Los periodos con `sinCrn: true` no tienen CRN real: `crn` es el número de grupo.
 
 ## Issues conocidos de los datos
 
