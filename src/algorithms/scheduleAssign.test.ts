@@ -48,4 +48,30 @@ describe('autoAssignSchedule', () => {
     const result = autoAssignSchedule(data)
     expect(Object.keys(result)).toHaveLength(1)
   })
+
+  it('trata las filas de un mismo CRN (teoría+lab) como una sola unidad atómica', () => {
+    const data: ScheduleData = {
+      'SDI-13760': [
+        group('SDI-13760', '2753', 'LU MI', '10:00-12:00'), // teoría
+        group('SDI-13760', '2753', 'JU', '07:00-09:00'), // laboratorio, mismo CRN
+      ],
+      'OTRA-1': [group('OTRA-1', '9', 'JU', '08:00-09:00')], // choca con la fila de lab del CRN 2753
+    }
+    const result = autoAssignSchedule(data)
+    // Con la fila de lab bloqueada, el backtracking no debe "colar" el CRN 2753
+    // asignando solo su fila de teoría e ignorando el traslape de la fila de lab.
+    expect(Object.keys(result)).toHaveLength(1)
+  })
+
+  it('asigna un CRN con varias filas cuando ninguna choca', () => {
+    const data: ScheduleData = {
+      'SDI-13760': [
+        group('SDI-13760', '2753', 'LU MI', '10:00-12:00'),
+        group('SDI-13760', '2753', 'JU', '07:00-09:00'),
+      ],
+      'OTRA-1': [group('OTRA-1', '9', 'VI', '08:00-09:00')],
+    }
+    const result = autoAssignSchedule(data)
+    expect(result).toEqual({ 'SDI-13760': '2753', 'OTRA-1': '9' })
+  })
 })

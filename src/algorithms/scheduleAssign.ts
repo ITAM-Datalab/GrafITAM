@@ -1,5 +1,5 @@
 import type { ScheduleData, ScheduleGroup, SelectedGroups } from '../types/schedule'
-import { groupsOverlap } from './scheduleOverlap'
+import { groupsOverlap, groupByCrn } from './scheduleOverlap'
 
 export function autoAssignSchedule(groupsByCourse: ScheduleData): SelectedGroups {
   const courseIds = Object.keys(groupsByCourse)
@@ -15,14 +15,16 @@ export function autoAssignSchedule(groupsByCourse: ScheduleData): SelectedGroups
     if (currentCount + (courseIds.length - index) <= bestCount) return
 
     const courseId = courseIds[index]
-    const groups = groupsByCourse[courseId] ?? []
+    const groupedByCrn = groupByCrn(groupsByCourse[courseId] ?? [])
 
-    for (const group of groups) {
-      if (selected.every((g) => !groupsOverlap(g, group))) {
-        current[courseId] = group.crn
-        selected.push(group)
+    for (const [crn, rows] of groupedByCrn) {
+      // Todas las filas de un mismo CRN (ej. teoría + laboratorio) son una sola
+      // unidad atómica: se prueban y aceptan/rechazan juntas, nunca por separado.
+      if (rows.every((row) => selected.every((g) => !groupsOverlap(g, row)))) {
+        current[courseId] = crn
+        selected.push(...rows)
         backtrack(index + 1, current, currentCount + 1, selected)
-        selected.pop()
+        selected.length -= rows.length
         delete current[courseId]
       }
     }
