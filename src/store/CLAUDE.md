@@ -96,7 +96,7 @@ Tipos en `src/types/schedule.ts`: `ScheduleGroup` (un grupo/CRN de una materia �
 
 ### Persistencia (`partialize`)
 
-Persisten `selectedPeriodo`, `schedulesByPeriodo` y `activeScheduleIdByPeriodo` — `groupsByCourse` y `selectedGroups` quedan fuera (derivados: el primero de `selectedPeriodo` vía `loadHorariosForPeriodo`, el segundo del horario activo). Al hidratar, `onRehydrateStorage` recalcula ambos con `ensureSchedules` + `loadHorariosForPeriodo(selectedPeriodo)`; si no hay `selectedPeriodo` persistido (primera visita), usa `defaultPeriodoSlug()`.
+Persisten `selectedPeriodo`, `defaultPeriodoVisto`, `schedulesByPeriodo` y `activeScheduleIdByPeriodo` — `groupsByCourse` y `selectedGroups` quedan fuera (derivados: el primero de `selectedPeriodo` vía `loadHorariosForPeriodo`, el segundo del horario activo). Al hidratar, `onRehydrateStorage` recalcula ambos con `ensureSchedules` + `loadHorariosForPeriodo(selectedPeriodo)`; el periodo inicial sale de `resolvePeriodoInicial` (`src/algorithms/periodoInicial.ts`): respeta el persistido, salvo que ya no exista o que el default haya cambiado desde la última visita (se publicó un periodo nuevo), en cuyo caso usa `defaultPeriodoSlug()`.
 
 ### Acciones
 

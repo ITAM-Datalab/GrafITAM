@@ -19,6 +19,8 @@ export interface HorarioPeriodo {
   sCode: string
   scrapedAt: string
   materiasConGrupos: number
+  /** La fuente no publica CRN: `crn` es el número de grupo y no debe mostrarse como CRN. */
+  sinCrn?: boolean
 }
 
 export interface SavedSchedule {
@@ -29,6 +31,8 @@ export interface SavedSchedule {
 
 export interface ScheduleState {
   selectedPeriodo: string | null
+  /** Periodo default que existía la última vez que se abrió la app. */
+  defaultPeriodoVisto?: string
   groupsByCourse: ScheduleData
   selectedGroups: SelectedGroups
 

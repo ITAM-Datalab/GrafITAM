@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import type { ScheduleState, SavedSchedule, SelectedGroups } from '../types/schedule'
 import { autoAssignSchedule } from '../algorithms/scheduleAssign'
-import { defaultPeriodoSlug, loadHorariosForPeriodo } from '../data/horariosLoader'
+import { defaultPeriodoSlug, horarioPeriodos, loadHorariosForPeriodo } from '../data/horariosLoader'
+import { resolvePeriodoInicial } from '../algorithms/periodoInicial'
 
 const genId = () => Math.random().toString(36).slice(2, 10)
 
@@ -200,13 +201,19 @@ export const useScheduleStore = create<ScheduleState>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         selectedPeriodo: state.selectedPeriodo,
+        defaultPeriodoVisto: state.defaultPeriodoVisto,
         schedulesByPeriodo: state.schedulesByPeriodo,
         activeScheduleIdByPeriodo: state.activeScheduleIdByPeriodo,
         manualCourseIdsByPeriodo: state.manualCourseIdsByPeriodo,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return
-        const slug = state.selectedPeriodo ?? defaultPeriodoSlug()
+        const slug = resolvePeriodoInicial(
+          state.selectedPeriodo,
+          state.defaultPeriodoVisto,
+          horarioPeriodos.map((p) => p.slug),
+        )
+        state.defaultPeriodoVisto = defaultPeriodoSlug() ?? undefined
         state.selectedPeriodo = slug
         state.groupsByCourse = slug ? loadHorariosForPeriodo(slug) : {}
         if (slug) {

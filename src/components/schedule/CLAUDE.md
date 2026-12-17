@@ -65,36 +65,29 @@ Botón "Reporta un problema" que abre un modal (tipo de problema, clave de mater
 
 Vive en el header de `App.tsx` (junto al tab-switcher, alineado a la derecha), no en el sidebar de `ScheduleTab` — así queda accesible sin importar en qué pestaña estés (Plan de Estudios u Horario). No depende de ningún store ni prop, así que el montaje es independiente de la pestaña activa.
 
-## Cómo se llenan los datos: scraper automático (`horarios_scraper.py`, raíz del repo)
+## Cómo se llenan los datos: `horarios_scraper.py` (raíz del repo)
 
-ITACA (`itaca2.itam.mx:8443/b9prod/edsup/BWZKSENP.P_MenuServNoPers`) es un portal Banner público — "Servicios no personalizados" **no requiere login**. El formulario real de búsqueda (confirmado inspeccionando el HTML crudo, no visible vía herramientas que renderizan a Markdown) es:
+La fuente es `https://horariositam.com/js/datos/datos_index.js` (sitio de terceros), un JS estático con `periodo`, `actualizado` (ms) y `clases`. Un solo GET; los literales se parsean como JSON, no se ejecuta el JS. Solo stdlib. Hasta nov-2026 la fuente era ITACA (`itaca2.itam.mx`), que dejó de resolver en DNS.
 
-```html
-<form action="BWZKSENP.P_Horarios2" method="POST">
-  <input type="hidden" name="s" value="3077" />
-  <select name="txt_materia">
-    <option>ACT-11300-CALCULO ACTUARIAL I</option>
-    ...
-  </select>
-</form>
-```
-
-- El menú (`P_MenuServNoPers`) lista varios periodos LICENCIATURA a la vez (ej. PRIMAVERA/VERANO/OTOÑO del mismo año), cada uno con su propio código `s=`. **Los códigos cambian cada semestre sin patrón fijo** (se van agregando incrementalmente a lo largo del año) — por eso el scraper los descubre leyendo el menú en cada corrida en vez de tenerlos fijos.
-- Las materias en `P_Horarios1?s=...` están organizadas por **departamento** (ADM, MAT, ACT, ...), no por carrera — como los `courseId` de `jsonPEs/` ya usan claves de departamento, scrapear todas las materias de un periodo cubre automáticamente todas las carreras.
-- Por cada materia se hace `POST` a `P_Horarios2` con `s` + `txt_materia` (el texto exacto de la opción) y se parsea la tabla de resultados (columnas `DEPTO.`, `CLAVE`, `GRUPO`, `CRN`, `TEORÍA O LABORATORIO`, `NOMBRE`, `PROF.`, `CRÉDITOS`, `HORARIO`, `DÍAS`, `SALÓN`, `CAMPUS`, `COMENTARIOS` — solo se usan las que mapean a `ScheduleGroup`).
-- `courseId` = `DEPTO-CLAVE` (ej. `ACT-11300`).
+- **Solo publica el periodo vigente.** Los periodos anteriores se conservan como JSON ya generados; `index.json` se actualiza por slug, ordenado por año y temporada (el último es el default de la UI).
+- **No trae CRN.** `crn` se llena con el número de grupo (único dentro de la materia, sigue siendo el id de selección) y la entrada del índice lleva `sinCrn: true`: `ScheduleTab` no muestra "CRN" y el Excel titula la columna "Grupo". Otoño 2026 y anteriores sí tienen CRN real.
+- **Los labs vienen como materia aparte** (`X-LAB`, grupo `001L`). El scraper fusiona `X-LAB/NNNL` como filas extra de `X/NNN` (mismo `crn`), que es la forma que esperan `groupByCrn` y `autoAssignSchedule`. Si no existe `X/NNN` (ej. varios talleres de Derecho sin grupos de teoría publicados), el lab queda como materia `X-LAB` independiente.
+- `scrapedAt` = `actualizado` de la fuente, no la hora de la corrida: sin datos nuevos no hay diff ni commit.
+- **Guard:** termina con error y sin escribir nada si cambia el formato, el periodo no es LICENCIATURA, hay menos de `MIN_GRUPOS` grupos o caen más de `MAX_CAIDA_PCT`% contra el JSON existente del mismo periodo. Existe porque el scraper anterior commiteó 91 de 522 materias durante la caída de ITACA.
 
 ### Output: `jsonHorarios/`
 
-- Un JSON por periodo: `jsonHorarios/{slug}.json`, forma `Record<courseId, Omit<ScheduleGroup, 'courseId'>[]>` (el `courseId` se inyecta al cargar, en `src/data/horariosLoader.ts`, igual que antes hacía `ScheduleTab` a mano).
-- Manifiesto `jsonHorarios/index.json`: `HorarioPeriodo[]` — `{ slug, label, sCode, scrapedAt, materiasConGrupos }`, en el orden en que aparecen en el menú (el último de la lista es el "último publicado", que es el default de la UI).
+- Un JSON por periodo: `jsonHorarios/{slug}.json`, forma `Record<courseId, Omit<ScheduleGroup, 'courseId'>[]>` (el `courseId` se inyecta al cargar, en `src/data/horariosLoader.ts`).
+- Manifiesto `jsonHorarios/index.json`: `HorarioPeriodo[]` — `{ slug, label, sCode, scrapedAt, materiasConGrupos, sinCrn? }`. `sCode` era el código de periodo de ITACA; vacío con la fuente nueva.
 
 ### Automatización
 
-`.github/workflows/scrape-horarios.yml` corre el scraper diario (cron) + `workflow_dispatch` manual. Si `jsonHorarios/` cambió, commitea directo a `main` con identidad `github-actions[bot]` — ese push dispara `deploy.yml` y republica GitHub Pages con datos frescos.
+`.github/workflows/scrape-horarios.yml` corre diario (cron) + `workflow_dispatch`. Si `jsonHorarios/` cambió, commitea a `main` con `github-actions[bot]` y después dispara `deploy.yml` con `gh workflow run`: un push hecho con `GITHUB_TOKEN` **no** dispara workflows `on: push`, así que sin ese paso Pages no se republica.
 
 ### Correr manualmente
 
 ```bash
-python horarios_scraper.py   # auto-instala requests + beautifulsoup4 si faltan
+python horarios_scraper.py                     # descarga
+python horarios_scraper.py --archivo datos.js  # usa una copia local
+python -m pytest test_horarios_scraper.py      # tests, sin red
 ```

@@ -122,7 +122,7 @@ export default function ManualTab() {
         <Section title="¿Cómo armo mi horario de clases?">
           <p>
             En la pestaña <strong className="font-semibold">Planear Horario</strong>, elige el periodo: se cargan
-            los grupos reales (scrapeados de ITACA) de tus materias marcadas como Planeada. Si buscas una materia
+            los grupos publicados (vía horariositam.com) de tus materias marcadas como Planeada. Si buscas una materia
             fuera de tu plan (ej. una optativa libre), agrégala con el buscador del sidebar.
           </p>
           <p>

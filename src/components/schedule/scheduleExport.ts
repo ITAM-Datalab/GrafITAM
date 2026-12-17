@@ -47,6 +47,7 @@ function buildScheduleSheet(
   groupsByCourse: ScheduleData,
   courseNames: Record<string, string>,
   orderedCourseIds: string[],
+  sinCrn: boolean,
 ) {
   sheet.getColumn(1).width = 16
   for (let i = 0; i < DIAS.length; i++) {
@@ -113,7 +114,7 @@ function buildScheduleSheet(
 
   // Tabla lateral "Materia | CRNs | 2da Opción" (2da Opción se deja vacía, para llenar a mano).
   const tableCol = GRID_FIRST_COL + DIAS.length + 1
-  ;['Materia', 'CRNs', '2da Opción'].forEach((label, i) => {
+  ;['Materia', sinCrn ? 'Grupo' : 'CRNs', '2da Opción'].forEach((label, i) => {
     const cell = sheet.getCell(HEADER_ROW, tableCol + i)
     cell.value = label
     cell.font = { bold: true }
@@ -137,6 +138,7 @@ export async function downloadScheduleWorkbook(
   courseNames: Record<string, string>,
   orderedCourseIds: string[],
   fileNameBase: string,
+  sinCrn = false,
 ): Promise<void> {
   const workbook = new ExcelJS.Workbook()
   const usedNames = new Set<string>()
@@ -151,7 +153,7 @@ export async function downloadScheduleWorkbook(
     usedNames.add(name)
 
     const sheet = workbook.addWorksheet(name)
-    buildScheduleSheet(sheet, schedule, groupsByCourse, courseNames, orderedCourseIds)
+    buildScheduleSheet(sheet, schedule, groupsByCourse, courseNames, orderedCourseIds, sinCrn)
   }
 
   const buffer = await workbook.xlsx.writeBuffer()

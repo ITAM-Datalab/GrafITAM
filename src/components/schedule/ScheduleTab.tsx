@@ -24,6 +24,7 @@ export default function ScheduleTab() {
   const removeManualCourse = useScheduleStore((s) => s.removeManualCourse)
   const autoAssign = useScheduleStore((s) => s.autoAssign)
   const [downloading, setDownloading] = useState(false)
+  const sinCrn = horarioPeriodos.find((p) => p.slug === selectedPeriodo)?.sinCrn ?? false
 
   const plannedCourseIds = useMemo(() => {
     if (!planData) return []
@@ -65,6 +66,7 @@ export default function ScheduleTab() {
         courseNames,
         allTrackedCourseIds,
         selectedPeriodo,
+        sinCrn,
       )
     } finally {
       setDownloading(false)
@@ -204,7 +206,8 @@ export default function ScheduleTab() {
                           className="mt-0.5"
                         />
                         <span>
-                          Grupo {first.grupo} · CRN {crn}
+                          Grupo {first.grupo}
+                          {!sinCrn && ` · CRN ${crn}`}
                           {groupSessions(rows).map((session, i) => (
                             <div key={i}>
                               {session.horario} {session.dias} · {session.salon}{' '}
