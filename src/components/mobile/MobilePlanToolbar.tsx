@@ -2,11 +2,18 @@ import { useMemo } from 'react'
 import { useCurriculumStore } from '../../store/curriculumStore'
 import { approveLlevandoMessage, computeCreditProgress } from '../../algorithms/creditProgress'
 
+export type PlanView = 'lista' | 'grafo'
+
+interface Props {
+  view: PlanView
+  onViewChange: (view: PlanView) => void
+}
+
 /**
- * Controles del Plan que en escritorio viven en `PlanSelector` ("Disponibles" y
- * "Aprobar las que llevo"); en móvil ese encabezado se reemplaza, así que se muestran aquí.
+ * Controles del Plan en móvil: alterna Lista | Grafo y trae "Disponibles" y "Aprobar las que
+ * llevo", que en escritorio viven en `PlanSelector` (ese encabezado no se monta en móvil).
  */
-export default function MobilePlanToolbar() {
+export default function MobilePlanToolbar({ view, onViewChange }: Props) {
   const planData = useCurriculumStore((s) => s.planData)
   const userState = useCurriculumStore((s) => s.userState)
   const showAvailable = useCurriculumStore((s) => s.showAvailable)
@@ -26,7 +33,24 @@ export default function MobilePlanToolbar() {
   }
 
   return (
-    <div className="flex-shrink-0 flex flex-wrap gap-2 px-3 py-2 bg-base-cream border-b border-itam-muted/40">
+    <div className="flex-shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 bg-base-cream border-b border-itam-muted/40">
+      <div role="group" aria-label="Vista del plan" className="flex rounded-full border border-itam-muted/60 overflow-hidden">
+        {(['lista', 'grafo'] as const).map((v) => (
+          <button
+            key={v}
+            onClick={() => onViewChange(v)}
+            aria-pressed={view === v}
+            className="min-h-[40px] px-4 text-sm"
+            style={{
+              background: view === v ? '#1E5E4B' : 'transparent',
+              color: view === v ? '#FCFAF8' : '#0D3B2E',
+              fontWeight: view === v ? 600 : 400,
+            }}
+          >
+            {v === 'lista' ? 'Lista' : 'Grafo'}
+          </button>
+        ))}
+      </div>
       <button
         onClick={toggleShowAvailable}
         aria-pressed={showAvailable}

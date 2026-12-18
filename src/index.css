@@ -19,6 +19,18 @@ body,
 }
 
 @media (max-width: 767px) {
+  /* Controles de zoom del grafo: 44 px para el pulgar (por defecto son 26). */
+  .react-flow__controls-button {
+    width: 44px;
+    height: 44px;
+  }
+  .react-flow__controls-button svg {
+    width: 18px;
+    height: 18px;
+    max-width: none;
+    max-height: none;
+  }
+
   .react-flow__minimap {
     display: none;
   }

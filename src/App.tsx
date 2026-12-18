@@ -5,7 +5,7 @@ import ScheduleTab from './components/schedule/ScheduleTab'
 import ReportIssueModal from './components/schedule/ReportIssueModal'
 import ManualTab from './components/manual/ManualTab'
 import MobileHeader from './components/mobile/MobileHeader'
-import MobilePlanToolbar from './components/mobile/MobilePlanToolbar'
+import MobilePlanView from './components/mobile/MobilePlanView'
 import MobileNav from './components/mobile/MobileNav'
 import MoreSheet from './components/mobile/MoreSheet'
 import { useIsMobile } from './components/mobile/useIsMobile'
@@ -72,10 +72,7 @@ export default function App() {
       )}
 
       {isMobile ? (
-        <>
-          <MobileHeader onPlanSelected={handlePlanSelected} />
-          {tab === 'plan' && <MobilePlanToolbar />}
-        </>
+        <MobileHeader onPlanSelected={handlePlanSelected} />
       ) : (
       <header className="flex-shrink-0">
         <div className="px-4 py-2" style={{ background: '#0D3B2E', color: '#FCFAF8' }}>
@@ -149,7 +146,7 @@ export default function App() {
         ) : tab === 'manual' ? (
           <ManualTab />
         ) : planData ? (
-          <FlowCanvas />
+          isMobile ? <MobilePlanView /> : <FlowCanvas />
         ) : (
           <div className="flex flex-col items-center justify-center h-full gap-2 opacity-40" style={{ color: '#0D3B2E' }}>
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">

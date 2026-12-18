@@ -119,6 +119,14 @@ export default function ManualTab() {
             que desbloquea) y se atenúa el resto del grafo.
           </p>
           <p>
+            <strong className="font-semibold">En el celular</strong> el plan se muestra como una lista por
+            semestre (con el botón <strong className="font-semibold">Grafo</strong> arriba puedes cambiar al
+            grafo y volver a <strong className="font-semibold">Lista</strong>). Toca una materia para abrir su
+            ficha: ahí ves sus prerrequisitos, correquisitos y lo que desbloquea, y marcas{' '}
+            <strong className="font-semibold">Aprobada</strong>, <strong className="font-semibold">Llevando</strong>{' '}
+            o <strong className="font-semibold">Planeada</strong>.
+          </p>
+          <p>
             Dos líneas paralelas ("riel doble") en vez de una flecha significan{' '}
             <strong className="font-semibold">correquisito</strong>: esas dos materias se cursan juntas, en el
             mismo semestre.
