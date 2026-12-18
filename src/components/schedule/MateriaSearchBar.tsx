@@ -31,7 +31,7 @@ export default function MateriaSearchBar({ trackedCourseIds, groupsByCourse, onA
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Clave, nombre de materia o profesor"
-        className="w-full text-xs border border-itam-muted/50 rounded p-2"
+        className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2"
       />
       {results.length > 0 && (
         <ul className="mt-1 border border-itam-muted/50 rounded overflow-y-auto max-h-72">
