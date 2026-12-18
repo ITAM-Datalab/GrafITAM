@@ -4,16 +4,38 @@ import FlowCanvas from './components/FlowCanvas'
 import ScheduleTab from './components/schedule/ScheduleTab'
 import ReportIssueModal from './components/schedule/ReportIssueModal'
 import ManualTab from './components/manual/ManualTab'
+import MobileHeader from './components/mobile/MobileHeader'
+import MobilePlanToolbar from './components/mobile/MobilePlanToolbar'
+import MobileNav from './components/mobile/MobileNav'
+import MoreSheet from './components/mobile/MoreSheet'
+import { useIsMobile } from './components/mobile/useIsMobile'
+import type { Tab } from './components/mobile/tabs'
 import { useCurriculumStore } from './store/curriculumStore'
 import { trackEvent } from './lib/analytics'
 import bgDesktop from './assets/bg-desktop.png'
 import bgMobile from './assets/bg-mobile.png'
 
+const TAB_EVENTS: Record<Tab, [path: string, title: string]> = {
+  manual: ['/tab/manual', 'Tab: Manual'],
+  plan: ['/tab/plan', 'Tab: Plan de Estudios'],
+  semestre: ['/tab/semestre', 'Tab: Este semestre'],
+  horario: ['/tab/horario', 'Tab: Planear Horario'],
+}
+
 export default function App() {
   const activePlan = useCurriculumStore((s) => s.activePlan)
   const planData = useCurriculumStore((s) => s.planData)
   const loadPlan = useCurriculumStore((s) => s.loadPlan)
-  const [tab, setTab] = useState<'plan' | 'semestre' | 'horario' | 'manual'>('manual')
+  const [tab, setTab] = useState<Tab>('manual')
+  const isMobile = useIsMobile()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const selectTab = (next: Tab) => {
+    setTab(next)
+    trackEvent(...TAB_EVENTS[next])
+  }
+  // Elegir plan desde Manual (la pestaña inicial) no mostraba nada: pasa a Plan.
+  const handlePlanSelected = () => setTab((actual) => (actual === 'manual' ? 'plan' : actual))
   const [showBg, setShowBg] = useState(() => localStorage.getItem('grafitam-bg') === 'on')
   const toggleBg = () =>
     setShowBg((prev) => {
@@ -49,6 +71,12 @@ export default function App() {
         </>
       )}
 
+      {isMobile ? (
+        <>
+          <MobileHeader onPlanSelected={handlePlanSelected} />
+          {tab === 'plan' && <MobilePlanToolbar />}
+        </>
+      ) : (
       <header className="flex-shrink-0">
         <div className="px-4 py-2" style={{ background: '#0D3B2E', color: '#FCFAF8' }}>
           <h1 className="text-base font-bold tracking-widest">GrafItam</h1>
@@ -56,14 +84,10 @@ export default function App() {
             Visualizador de Plan de Estudios · ITAM
           </p>
         </div>
-        {/* Elegir plan desde Manual (la pestaña inicial) no mostraba nada: pasa a Plan. */}
-        <PlanSelector onPlanSelected={() => setTab((actual) => (actual === 'manual' ? 'plan' : actual))} />
+        <PlanSelector onPlanSelected={handlePlanSelected} />
         <div className="flex flex-wrap gap-1 px-4 bg-base-cream border-b border-itam-muted/40">
           <button
-            onClick={() => {
-              setTab('manual')
-              trackEvent('/tab/manual', 'Tab: Manual')
-            }}
+            onClick={() => selectTab('manual')}
             className="text-sm px-3 py-2 font-semibold border-b-2 transition-colors"
             style={{
               borderColor: tab === 'manual' ? '#1E5E4B' : 'transparent',
@@ -73,10 +97,7 @@ export default function App() {
             Manual
           </button>
           <button
-            onClick={() => {
-              setTab('plan')
-              trackEvent('/tab/plan', 'Tab: Plan de Estudios')
-            }}
+            onClick={() => selectTab('plan')}
             className="text-sm px-3 py-2 font-semibold border-b-2 transition-colors"
             style={{
               borderColor: tab === 'plan' ? '#1E5E4B' : 'transparent',
@@ -86,10 +107,7 @@ export default function App() {
             Plan de Estudios
           </button>
           <button
-            onClick={() => {
-              setTab('semestre')
-              trackEvent('/tab/semestre', 'Tab: Este semestre')
-            }}
+            onClick={() => selectTab('semestre')}
             className="text-sm px-3 py-2 font-semibold border-b-2 transition-colors"
             style={{
               borderColor: tab === 'semestre' ? '#5762D5' : 'transparent',
@@ -99,10 +117,7 @@ export default function App() {
             Este semestre
           </button>
           <button
-            onClick={() => {
-              setTab('horario')
-              trackEvent('/tab/horario', 'Tab: Planear Horario')
-            }}
+            onClick={() => selectTab('horario')}
             className="text-sm px-3 py-2 font-semibold border-b-2 transition-colors"
             style={{
               borderColor: tab === 'horario' ? '#1E5E4B' : 'transparent',
@@ -124,6 +139,7 @@ export default function App() {
           </div>
         </div>
       </header>
+      )}
 
       <main className="flex-1 overflow-hidden">
         {tab === 'horario' ? (
@@ -147,6 +163,20 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {isMobile && (
+        <>
+          <MobileNav tab={tab} onSelect={selectTab} onMore={() => setMoreOpen(true)} />
+          <MoreSheet
+            open={moreOpen}
+            onClose={() => setMoreOpen(false)}
+            showBg={showBg}
+            onToggleBg={toggleBg}
+            onReport={() => setReportOpen(true)}
+          />
+          <ReportIssueModal open={reportOpen} onOpenChange={setReportOpen} hideTrigger />
+        </>
+      )}
     </div>
   )
 }

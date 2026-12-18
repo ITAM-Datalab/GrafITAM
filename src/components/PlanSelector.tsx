@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { buildPlanFilename, programNames } from '../data/planIndex'
 import { useCurriculumStore } from '../store/curriculumStore'
+import { approveLlevandoMessage, computeCreditProgress } from '../algorithms/creditProgress'
 import PlanSearchBar from './PlanSearchBar'
 import type { PlanMeta } from '../types/curriculum'
 
@@ -28,28 +29,13 @@ export default function PlanSelector({ onPlanSelected }: Props = {}) {
   const activePlanLabel = activePlan?.replace('-plan-estudios.json', '') ?? null
   const activeProgramName = activePlanLabel ? programNames[activePlanLabel.split('-')[0]] : undefined
 
-  const creditProgress = useMemo(() => {
-    if (!planData) return null
-    let total = 0, approved = 0, llevando = 0, materiasLlevando = 0
-    for (const [id, course] of Object.entries(planData)) {
-      total += course.creditos
-      if (userState[id]?.aprobada) approved += course.creditos
-      if (userState[id]?.llevando) {
-        llevando += course.creditos
-        materiasLlevando++
-      }
-    }
-    const pct = total > 0 ? Math.round((approved / total) * 100) : 0
-    return { total, approved, pct, llevando, materiasLlevando }
-  }, [planData, userState])
+  const creditProgress = useMemo(
+    () => (planData ? computeCreditProgress(planData, userState) : null),
+    [planData, userState],
+  )
 
   const handleApproveLlevando = () => {
-    const n = creditProgress?.materiasLlevando ?? 0
-    const mensaje =
-      n === 1
-        ? 'Se marcará como Aprobada la materia que estás llevando. Si no la pasaste, cancela y cámbiala primero.'
-        : `Se marcarán como Aprobadas las ${n} materias que estás llevando. Si no pasaste alguna, cancela y cámbiala primero.`
-    if (!window.confirm(mensaje)) return
+    if (!window.confirm(approveLlevandoMessage(creditProgress?.materiasLlevando ?? 0))) return
     approveLlevando()
   }
 

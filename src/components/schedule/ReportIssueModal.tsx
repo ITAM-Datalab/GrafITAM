@@ -83,8 +83,21 @@ function buildIssueContent(
   return { title, body }
 }
 
-export default function ReportIssueModal() {
-  const [open, setOpen] = useState(false)
+interface Props {
+  /** Modo controlado (lo abre otro componente, ej. el menú "Más" en móvil). Sin esto maneja su propio estado. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** Oculta el botón propio "Reporta un problema" (cuando otro control abre el modal). */
+  hideTrigger?: boolean
+}
+
+export default function ReportIssueModal({ open: openProp, onOpenChange, hideTrigger = false }: Props = {}) {
+  const [openState, setOpenState] = useState(false)
+  const open = openProp ?? openState
+  const setOpen = (value: boolean) => {
+    setOpenState(value)
+    onOpenChange?.(value)
+  }
   const [tipo, setTipo] = useState<TipoProblema>('materia_faltante')
   const [clave, setClave] = useState('')
   const [nombre, setNombre] = useState('')
@@ -156,13 +169,15 @@ export default function ReportIssueModal() {
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        className="text-xs font-semibold rounded px-3 py-1.5 whitespace-nowrap shadow-sm"
-        style={{ background: '#8C5E58', color: '#FCFAF8' }}
-      >
-        Reporta un problema
-      </button>
+      {!hideTrigger && (
+        <button
+          onClick={() => setOpen(true)}
+          className="text-xs font-semibold rounded px-3 py-1.5 whitespace-nowrap shadow-sm"
+          style={{ background: '#8C5E58', color: '#FCFAF8' }}
+        >
+          Reporta un problema
+        </button>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
