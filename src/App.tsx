@@ -13,7 +13,13 @@ export default function App() {
   const activePlan = useCurriculumStore((s) => s.activePlan)
   const planData = useCurriculumStore((s) => s.planData)
   const loadPlan = useCurriculumStore((s) => s.loadPlan)
-  const [tab, setTab] = useState<'plan' | 'horario' | 'manual'>('manual')
+  const [tab, setTab] = useState<'plan' | 'semestre' | 'horario' | 'manual'>('manual')
+  const [showBg, setShowBg] = useState(() => localStorage.getItem('grafitam-bg') === 'on')
+  const toggleBg = () =>
+    setShowBg((prev) => {
+      localStorage.setItem('grafitam-bg', prev ? 'off' : 'on')
+      return !prev
+    })
 
   useEffect(() => {
     if (activePlan && !planData) {
@@ -22,21 +28,25 @@ export default function App() {
   }, [activePlan, planData, loadPlan])
 
   return (
-    <div className="flex flex-col h-screen">
+    <div className={`flex flex-col h-screen ${showBg ? '' : 'bg-base-cream'}`}>
       {/* Background fijo — desktop. object-top: en vez de recortar parejo
           arriba/abajo (default center), sacrifica el margen vacío de abajo
           para no cortar las orejas del lobo/gato, pegadas al borde superior. */}
-      <img
-        src={bgDesktop}
-        aria-hidden
-        className="fixed inset-0 w-full h-full object-cover object-top -z-10 hidden md:block"
-      />
-      {/* Background fijo — móvil */}
-      <img
-        src={bgMobile}
-        aria-hidden
-        className="fixed inset-0 w-full h-full object-cover object-top -z-10 block md:hidden"
-      />
+      {showBg && (
+        <>
+          <img
+            src={bgDesktop}
+            aria-hidden
+            className="fixed inset-0 w-full h-full object-cover object-top -z-10 hidden md:block"
+          />
+          {/* Background fijo — móvil */}
+          <img
+            src={bgMobile}
+            aria-hidden
+            className="fixed inset-0 w-full h-full object-cover object-top -z-10 block md:hidden"
+          />
+        </>
+      )}
 
       <header className="flex-shrink-0">
         <div className="px-4 py-2" style={{ background: '#0D3B2E', color: '#FCFAF8' }}>
@@ -75,6 +85,19 @@ export default function App() {
           </button>
           <button
             onClick={() => {
+              setTab('semestre')
+              trackEvent('/tab/semestre', 'Tab: Este semestre')
+            }}
+            className="text-sm px-3 py-2 font-semibold border-b-2 transition-colors"
+            style={{
+              borderColor: tab === 'semestre' ? '#5762D5' : 'transparent',
+              color: tab === 'semestre' ? '#5762D5' : 'rgba(13, 59, 46, 0.65)',
+            }}
+          >
+            Este semestre
+          </button>
+          <button
+            onClick={() => {
               setTab('horario')
               trackEvent('/tab/horario', 'Tab: Planear Horario')
             }}
@@ -86,7 +109,15 @@ export default function App() {
           >
             Planear Horario
           </button>
-          <div className="ml-auto flex items-center py-1">
+          <div className="ml-auto flex items-center gap-2 py-1">
+            <button
+              onClick={toggleBg}
+              aria-pressed={showBg}
+              className="text-xs px-2 py-1 rounded border border-itam-muted/50 text-itam-dark"
+              title="Muestra u oculta la imagen de fondo"
+            >
+              Fondo: {showBg ? 'sí' : 'no'}
+            </button>
             <ReportIssueModal />
           </div>
         </div>
@@ -94,7 +125,9 @@ export default function App() {
 
       <main className="flex-1 overflow-hidden">
         {tab === 'horario' ? (
-          <ScheduleTab />
+          <ScheduleTab mode="opciones" />
+        ) : tab === 'semestre' ? (
+          <ScheduleTab mode="llevando" />
         ) : tab === 'manual' ? (
           <ManualTab />
         ) : planData ? (

@@ -1,18 +1,20 @@
 import { useMemo, useState } from 'react'
-import { useScheduleStore } from '../../store/scheduleStore'
+import type { ScheduleData } from '../../types/schedule'
 import { searchMaterias } from '../../algorithms/materiaSearch'
 
 interface Props {
   trackedCourseIds: string[]
+  /** Catálogo del periodo de la pestaña donde vive el buscador (cada pestaña tiene el suyo). */
+  groupsByCourse: ScheduleData
+  /** Agrega la materia a la lista de buscadas de esa pestaña. */
+  onAdd: (courseId: string) => void
   /** Se llama tras agregar la materia; `profesores` solo viene si se encontró por profesor. */
   onAdded?: (courseId: string, profesores: string[]) => void
 }
 
 const MAX_RESULTS = 30
 
-export default function MateriaSearchBar({ trackedCourseIds, onAdded }: Props) {
-  const groupsByCourse = useScheduleStore((s) => s.groupsByCourse)
-  const addManualCourse = useScheduleStore((s) => s.addManualCourse)
+export default function MateriaSearchBar({ trackedCourseIds, groupsByCourse, onAdd, onAdded }: Props) {
   const [query, setQuery] = useState('')
 
   const results = useMemo(
@@ -37,7 +39,7 @@ export default function MateriaSearchBar({ trackedCourseIds, onAdded }: Props) {
             <li key={courseId} className="border-b border-itam-muted/30 last:border-b-0">
               <button
                 onClick={() => {
-                  addManualCourse(courseId)
+                  onAdd(courseId)
                   onAdded?.(courseId, profesores)
                   setQuery('')
                 }}

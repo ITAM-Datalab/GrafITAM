@@ -26,24 +26,28 @@ export interface HorarioPeriodo {
 export interface SavedSchedule {
   id: string
   name: string
-  /** 'llevando': el horario del semestre que se está cursando; fijo, siempre el primero. */
-  kind?: 'llevando'
   selectedGroups: SelectedGroups
 }
 
 export interface ScheduleState {
+  // --- Opciones (pestaña "Planear Horario"): periodo propio ---
   selectedPeriodo: string | null
   /** Periodo default que existía la última vez que se abrió la app. */
   defaultPeriodoVisto?: string
   groupsByCourse: ScheduleData
+  /** Espejo de conveniencia de la Opción activa del periodo actual. */
   selectedGroups: SelectedGroups
 
   schedulesByPeriodo: Record<string, SavedSchedule[]>
   activeScheduleIdByPeriodo: Record<string, string>
   /** Buscadas de las Opciones (compartidas entre ellas). */
   manualCourseIdsByPeriodo: Record<string, string[]>
-  /** Buscadas de la pestaña Llevando. */
-  manualLlevandoIdsByPeriodo: Record<string, string[]>
+
+  // --- Llevando (pestaña "Este semestre"): periodo propio, independiente de las Opciones ---
+  llevandoPeriodo: string | null
+  llevandoGroupsByCourse: ScheduleData
+  llevandoSelectedGroups: SelectedGroups
+  llevandoManualIds: string[]
 
   setPeriodo: (slug: string) => void
   selectGroup: (courseId: string, crn: string) => void
@@ -58,8 +62,14 @@ export interface ScheduleState {
   duplicateSchedule: (id: string, newName?: string) => void
   setActiveSchedule: (id: string) => void
 
-  copyToLlevando: (sourceId: string, planCourseIds: string[]) => void
-
   addManualCourse: (courseId: string) => void
   removeManualCourse: (courseId: string) => void
+
+  setPeriodoLlevando: (slug: string) => void
+  selectLlevandoGroup: (courseId: string, crn: string) => void
+  clearLlevandoGroup: (courseId: string) => void
+  addLlevandoManual: (courseId: string) => void
+  removeLlevandoManual: (courseId: string) => void
+  /** Copia los grupos de una Opción a Llevando; si los periodos difieren, Llevando pasa al de la Opción y se reemplaza. */
+  copyToLlevando: (sourceId: string, planCourseIds: string[]) => void
 }
