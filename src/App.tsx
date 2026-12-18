@@ -28,7 +28,8 @@ export default function App() {
   }, [activePlan, planData, loadPlan])
 
   return (
-    <div className={`flex flex-col h-screen ${showBg ? '' : 'bg-base-cream'}`}>
+    // app-root (index.css): 100vh con respaldo a 100dvh; en iOS Safari 100vh se pasa del área visible.
+    <div className={`flex flex-col app-root ${showBg ? '' : 'bg-base-cream'}`}>
       {/* Background fijo — desktop. object-top: en vez de recortar parejo
           arriba/abajo (default center), sacrifica el margen vacío de abajo
           para no cortar las orejas del lobo/gato, pegadas al borde superior. */}
@@ -55,7 +56,8 @@ export default function App() {
             Visualizador de Plan de Estudios · ITAM
           </p>
         </div>
-        <PlanSelector />
+        {/* Elegir plan desde Manual (la pestaña inicial) no mostraba nada: pasa a Plan. */}
+        <PlanSelector onPlanSelected={() => setTab((actual) => (actual === 'manual' ? 'plan' : actual))} />
         <div className="flex flex-wrap gap-1 px-4 bg-base-cream border-b border-itam-muted/40">
           <button
             onClick={() => {

@@ -4,7 +4,12 @@ import { useCurriculumStore } from '../store/curriculumStore'
 import PlanSearchBar from './PlanSearchBar'
 import type { PlanMeta } from '../types/curriculum'
 
-export default function PlanSelector() {
+interface Props {
+  /** Se llama justo después de cargar el plan elegido en el buscador. */
+  onPlanSelected?: () => void
+}
+
+export default function PlanSelector({ onPlanSelected }: Props = {}) {
   const activePlan = useCurriculumStore((s) => s.activePlan)
 
   const loadPlan = useCurriculumStore((s) => s.loadPlan)
@@ -17,6 +22,7 @@ export default function PlanSelector() {
 
   const handleSearchSelect = (meta: PlanMeta) => {
     loadPlan(buildPlanFilename(meta.program, meta.letter, meta.area))
+    onPlanSelected?.()
   }
 
   const activePlanLabel = activePlan?.replace('-plan-estudios.json', '') ?? null

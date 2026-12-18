@@ -22,7 +22,7 @@ export default function PlanSearchBar({ onSelect }: Props) {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Carrera, código o generación"
-        className="w-full border border-itam-muted/40 rounded px-2 py-1 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-itam-core"
+        className="w-full border border-itam-muted/40 rounded px-2 py-1 text-base md:text-sm bg-white focus:outline-none focus:ring-1 focus:ring-itam-core"
         style={{ color: '#0D3B2E' }}
       />
       {results.length > 0 && (

@@ -175,7 +175,7 @@ export default function ReportIssueModal() {
             <select
               value={tipo}
               onChange={(e) => setTipo(e.target.value as TipoProblema)}
-              className="w-full text-xs border border-itam-muted/50 rounded p-2 mb-3"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2 mb-3"
             >
               {Object.entries(TIPO_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -191,21 +191,21 @@ export default function ReportIssueModal() {
               value={clave}
               onChange={(e) => setClave(e.target.value)}
               placeholder="ej. MAT-14100"
-              className="w-full text-xs border border-itam-muted/50 rounded p-2 mb-3"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2 mb-3"
             />
 
             <label className="block text-xs font-semibold mb-1">Nombre de materia (opcional)</label>
             <input
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
-              className="w-full text-xs border border-itam-muted/50 rounded p-2 mb-3"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2 mb-3"
             />
 
             <label className="block text-xs font-semibold mb-1">Grupo / CRN (opcional)</label>
             <input
               value={grupo}
               onChange={(e) => setGrupo(e.target.value)}
-              className="w-full text-xs border border-itam-muted/50 rounded p-2 mb-3"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2 mb-3"
             />
 
             <label className="block text-xs font-semibold mb-1">
@@ -215,7 +215,7 @@ export default function ReportIssueModal() {
               value={carrera}
               onChange={(e) => setCarrera(e.target.value)}
               placeholder="ej. CDA-A, generación 2025"
-              className="w-full text-xs border border-itam-muted/50 rounded p-2 mb-3"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2 mb-3"
             />
 
             <label className="block text-xs font-semibold mb-1">Comentario</label>
@@ -224,7 +224,7 @@ export default function ReportIssueModal() {
               onChange={(e) => setComentario(e.target.value)}
               rows={3}
               placeholder="Describe el problema (si tienes el PDF del plan, menciónalo aquí)"
-              className="w-full text-xs border border-itam-muted/50 rounded p-2 mb-3"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2 mb-3"
             />
 
             <p className="text-[10px] opacity-60 mb-3">
