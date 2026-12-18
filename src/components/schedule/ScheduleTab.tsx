@@ -170,7 +170,7 @@ export default function ScheduleTab({ mode }: Props) {
             <select
               value={selectedPeriodo ?? ''}
               onChange={(e) => setPeriodo(e.target.value)}
-              className="w-full text-xs border border-itam-muted/50 rounded p-2"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2"
             >
               {horarioPeriodos.map((p) => (
                 <option key={p.slug} value={p.slug}>

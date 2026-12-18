@@ -1,7 +1,8 @@
-import { memo, type CSSProperties } from 'react'
+import { memo } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import type { Course } from '../types/curriculum'
 import { useCurriculumStore } from '../store/curriculumStore'
+import { COURSE_STATE_STYLES, computeCourseState } from '../algorithms/courseStatus'
 
 export interface CourseNodeData extends Record<string, unknown> {
   course: Course
@@ -57,23 +58,19 @@ function CourseNode({ data }: NodeProps) {
   const isPlanned = userState?.planeada ?? false
   const anyMark = isApproved || isLlevando || isPlanned
   const plannedSem = userState?.semestrePlaneado ?? course.semestre
-  const isAvailable = showAvailable && !anyMark && allPrereqsApproved
-  // Se puede meter siempre que se pase lo que se está llevando
-  const isAvailableIfPassed = showAvailable && !anyMark && !allPrereqsApproved && allPrereqsApprovedOrLlevando
 
-  const stateStyles: CSSProperties = hasError
-    ? { background: '#FCFAF8', border: '2px dashed #8C5E58', color: '#8C5E58' }
-    : isApproved
-      ? { background: '#1E5E4B', border: 'none', color: '#FCFAF8' }
-      : isLlevando
-        ? { background: '#FCFAF8', border: '2px solid #5762D5', color: '#5762D5' }
-        : isPlanned
-          ? { background: '#FCFAF8', border: '2px solid #8C5E58', color: '#8C5E58' }
-          : isAvailable
-            ? { background: '#FCFAF8', border: '2px solid #22C55E', color: '#15803D' }
-            : isAvailableIfPassed
-              ? { background: '#FCFAF8', border: '2px dashed #22C55E', color: '#15803D' }
-              : { background: '#FCFAF8', border: '1px solid #8CA699', color: '#0D3B2E' }
+  // La prioridad entre estados vive en computeCourseState (compartida con la lista móvil).
+  const stateStyles = COURSE_STATE_STYLES[
+    computeCourseState({
+      hasError,
+      aprobada: isApproved,
+      llevando: isLlevando,
+      planeada: isPlanned,
+      showAvailable,
+      allPrereqsApproved,
+      allPrereqsApprovedOrLlevando,
+    })
+  ]
 
   return (
     <div

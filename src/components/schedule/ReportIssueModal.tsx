@@ -83,8 +83,21 @@ function buildIssueContent(
   return { title, body }
 }
 
-export default function ReportIssueModal() {
-  const [open, setOpen] = useState(false)
+interface Props {
+  /** Modo controlado (lo abre otro componente, ej. el menú "Más" en móvil). Sin esto maneja su propio estado. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** Oculta el botón propio "Reporta un problema" (cuando otro control abre el modal). */
+  hideTrigger?: boolean
+}
+
+export default function ReportIssueModal({ open: openProp, onOpenChange, hideTrigger = false }: Props = {}) {
+  const [openState, setOpenState] = useState(false)
+  const open = openProp ?? openState
+  const setOpen = (value: boolean) => {
+    setOpenState(value)
+    onOpenChange?.(value)
+  }
   const [tipo, setTipo] = useState<TipoProblema>('materia_faltante')
   const [clave, setClave] = useState('')
   const [nombre, setNombre] = useState('')
@@ -156,13 +169,15 @@ export default function ReportIssueModal() {
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        className="text-xs font-semibold rounded px-3 py-1.5 whitespace-nowrap shadow-sm"
-        style={{ background: '#8C5E58', color: '#FCFAF8' }}
-      >
-        Reporta un problema
-      </button>
+      {!hideTrigger && (
+        <button
+          onClick={() => setOpen(true)}
+          className="text-xs font-semibold rounded px-3 py-1.5 whitespace-nowrap shadow-sm"
+          style={{ background: '#8C5E58', color: '#FCFAF8' }}
+        >
+          Reporta un problema
+        </button>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
@@ -175,7 +190,7 @@ export default function ReportIssueModal() {
             <select
               value={tipo}
               onChange={(e) => setTipo(e.target.value as TipoProblema)}
-              className="w-full text-xs border border-itam-muted/50 rounded p-2 mb-3"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2 mb-3"
             >
               {Object.entries(TIPO_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -191,21 +206,21 @@ export default function ReportIssueModal() {
               value={clave}
               onChange={(e) => setClave(e.target.value)}
               placeholder="ej. MAT-14100"
-              className="w-full text-xs border border-itam-muted/50 rounded p-2 mb-3"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2 mb-3"
             />
 
             <label className="block text-xs font-semibold mb-1">Nombre de materia (opcional)</label>
             <input
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
-              className="w-full text-xs border border-itam-muted/50 rounded p-2 mb-3"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2 mb-3"
             />
 
             <label className="block text-xs font-semibold mb-1">Grupo / CRN (opcional)</label>
             <input
               value={grupo}
               onChange={(e) => setGrupo(e.target.value)}
-              className="w-full text-xs border border-itam-muted/50 rounded p-2 mb-3"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2 mb-3"
             />
 
             <label className="block text-xs font-semibold mb-1">
@@ -215,7 +230,7 @@ export default function ReportIssueModal() {
               value={carrera}
               onChange={(e) => setCarrera(e.target.value)}
               placeholder="ej. CDA-A, generación 2025"
-              className="w-full text-xs border border-itam-muted/50 rounded p-2 mb-3"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2 mb-3"
             />
 
             <label className="block text-xs font-semibold mb-1">Comentario</label>
@@ -224,7 +239,7 @@ export default function ReportIssueModal() {
               onChange={(e) => setComentario(e.target.value)}
               rows={3}
               placeholder="Describe el problema (si tienes el PDF del plan, menciónalo aquí)"
-              className="w-full text-xs border border-itam-muted/50 rounded p-2 mb-3"
+              className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2 mb-3"
             />
 
             <p className="text-[10px] opacity-60 mb-3">

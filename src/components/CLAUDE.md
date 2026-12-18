@@ -30,6 +30,8 @@ El error se activa cuando `validationErrors` contiene una entrada con `courseId 
 
 Semestre mostrado: `semestrePlaneado ?? course.semestre` — refleja replanificación del usuario.
 
+> En móvil (< 768 px) el estado visual lo calcula `computeCourseState` (`src/algorithms/courseStatus.ts`), compartido con la lista por semestre (`src/components/mobile/`, ver su `CLAUDE.md`); `CourseNode` solo aporta los selectores por materia.
+
 ## `FlowCanvas.tsx`
 
 Wrapper de `<ReactFlow>`. Todo el cálculo de nodes/edges ocurre en `useMemo` para evitar re-renders.
@@ -38,7 +40,7 @@ Wrapper de `<ReactFlow>`. Todo el cálculo de nodes/edges ocurre en `useMemo` pa
 - **Edges**: `prereqEdge` por cada `(prereqId → courseId)` presente; `coreqEdge` por cada par de `coreqGroup` (solo renderiza `id < partnerId` para evitar duplicados); `errorEdge` cuando la clave `prereqId__courseId` está en `errorSet`. Los ids se construyen con `prereqEdgeId`/`coreqEdgeId` (`src/algorithms/graphHighlight.ts`), única fuente de verdad del formato — no se arman como template literal inline en ningún otro lugar.
 - **`markerEnd` dinámico por edge**: cada edge declara su propio marcador (no hay `defaultEdgeOptions` global) — `MarkerType.ArrowClosed` con color verde/gris según `aprobada` del source para prereq, o `'error-marker'` (id del `<marker>` custom montado por `EdgeMarkers.tsx`) para errorEdge. Antes había un solo color fijo para todas las flechas, que no coincidía con el stroke de la línea.
 - **Layout**: `computeGridLayout(rawNodes, userSemesters)` — recalcula posiciones cuando cambia `planData` o `userState`.
-- **Tooltip on-hover**: al pasar el mouse sobre un nodo (delay 800ms) muestra sus prerreqs, coreqs, y "Desbloquea" (materias cuyo `prerreqs` incluye directamente a esta — no transitivo). Se posiciona en un `useLayoutEffect` con `tooltipPosition` (`src/algorithms/tooltipPosition.ts`), que lo voltea y acota para que no se salga de la ventana (issue #33).
+- **Tooltip on-hover** (los datos salen de `courseRelations`, compartida con la hoja de materia móvil): al pasar el mouse sobre un nodo (delay 800ms) muestra sus prerreqs, coreqs, y "Desbloquea" (materias cuyo `prerreqs` incluye directamente a esta — no transitivo). Se posiciona en un `useLayoutEffect` con `tooltipPosition` (`src/algorithms/tooltipPosition.ts`), que lo voltea y acota para que no se salga de la ventana (issue #33).
 - **Hover-highlight transitivo**: `computeHoverHighlight` (`src/algorithms/graphHighlight.ts`) calcula, sobre el nodo con hover, la cadena completa de ancestros (prerreqs de prerreqs...) y descendientes (todo lo que esa materia eventualmente desbloquea) en ambas direcciones, más sus coreqs directos — `displayNodes`/`displayEdges` atenúan (`NODE_DIM_OPACITY`/`EDGE_DIM_OPACITY`) todo lo que quede fuera de ese set. Los edges se marcan durante el mismo recorrido BFS/DFS (no por chequeo posterior de "¿ambos extremos están en el set?"), para no resaltar una arista coincidental entre dos nodos que están en el set por razones distintas.
 - `MiniMap` y `Controls` de ReactFlow habilitados.
 - `nodesDraggable={false}`: posiciones fijas por columna de semestre.
