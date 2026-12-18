@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useCurriculumStore } from '../../store/curriculumStore'
 import { useScheduleStore } from '../../store/scheduleStore'
 import { groupsOverlap, groupByCrn, groupSessions } from '../../algorithms/scheduleOverlap'
-import { horarioPeriodos, periodoConGruposDe } from '../../data/horariosLoader'
+import { horarioPeriodos } from '../../data/horariosLoader'
 import { trackedCourseIds } from '../../algorithms/trackedCourses'
 import { computeEnrollment } from '../../algorithms/enrollment'
 import { getCourseColor } from './coursePalette'
@@ -11,33 +11,37 @@ import ScheduleCalendar from './ScheduleCalendar'
 import ScheduleOptionsBar from './ScheduleOptionsBar'
 import MateriaSearchBar from './MateriaSearchBar'
 
-export default function ScheduleTab() {
+interface Props {
+  /** 'llevando' = pestaña "Este semestre"; 'opciones' = "Planear Horario". Cada una con su propio periodo. */
+  mode: 'llevando' | 'opciones'
+}
+
+export default function ScheduleTab({ mode }: Props) {
+  const isLlevando = mode === 'llevando'
   const planData = useCurriculumStore((s) => s.planData)
   const userState = useCurriculumStore((s) => s.userState)
-
-  const selectedPeriodo = useScheduleStore((s) => s.selectedPeriodo)
-  const groupsByCourse = useScheduleStore((s) => s.groupsByCourse)
-  const selectedGroups = useScheduleStore((s) => s.selectedGroups)
-  const schedulesByPeriodo = useScheduleStore((s) => s.schedulesByPeriodo)
-  const manualCourseIdsByPeriodo = useScheduleStore((s) => s.manualCourseIdsByPeriodo)
-  const manualLlevandoIdsByPeriodo = useScheduleStore((s) => s.manualLlevandoIdsByPeriodo)
-  const activeScheduleIdByPeriodo = useScheduleStore((s) => s.activeScheduleIdByPeriodo)
-  const copyToLlevando = useScheduleStore((s) => s.copyToLlevando)
   const markLlevando = useCurriculumStore((s) => s.markLlevando)
-  const setPeriodo = useScheduleStore((s) => s.setPeriodo)
-  const selectGroup = useScheduleStore((s) => s.selectGroup)
-  const clearGroup = useScheduleStore((s) => s.clearGroup)
-  const removeManualCourse = useScheduleStore((s) => s.removeManualCourse)
-  const autoAssign = useScheduleStore((s) => s.autoAssign)
+
+  const store = useScheduleStore()
+  const selectedPeriodo = isLlevando ? store.llevandoPeriodo : store.selectedPeriodo
+  const groupsByCourse = isLlevando ? store.llevandoGroupsByCourse : store.groupsByCourse
+  const selectedGroups = isLlevando ? store.llevandoSelectedGroups : store.selectedGroups
+  const setPeriodo = isLlevando ? store.setPeriodoLlevando : store.setPeriodo
+  const selectGroup = isLlevando ? store.selectLlevandoGroup : store.selectGroup
+  const clearGroup = isLlevando ? store.clearLlevandoGroup : store.clearGroup
+  const removeManualCourse = isLlevando ? store.removeLlevandoManual : store.removeManualCourse
+  const { copyToLlevando, autoAssign } = store
+
   const [downloading, setDownloading] = useState(false)
   // Profesor(es) con los que se encontró cada materia agregada por búsqueda (no persiste).
   const [profesorPorMateria, setProfesorPorMateria] = useState<Record<string, string[]>>({})
   const sinCrn = horarioPeriodos.find((p) => p.slug === selectedPeriodo)?.sinCrn ?? false
 
-  const schedules = selectedPeriodo ? (schedulesByPeriodo[selectedPeriodo] ?? []) : []
-  const activeSchedule = schedules.find((s) => s.id === activeScheduleIdByPeriodo[selectedPeriodo ?? ''])
-  const isLlevando = activeSchedule?.kind === 'llevando'
-  const llevandoSchedule = schedules.find((s) => s.kind === 'llevando')
+  const schedules = useMemo(
+    () => (isLlevando ? [] : selectedPeriodo ? (store.schedulesByPeriodo[selectedPeriodo] ?? []) : []),
+    [isLlevando, selectedPeriodo, store.schedulesByPeriodo],
+  )
+  const activeSchedule = schedules.find((s) => s.id === store.activeScheduleIdByPeriodo[selectedPeriodo ?? ''])
 
   const planeadasIds = useMemo(
     () => (planData ? Object.keys(planData).filter((id) => userState[id]?.planeada) : []),
@@ -48,9 +52,8 @@ export default function ScheduleTab() {
     [planData, userState],
   )
 
-  const manualOpcionIds = selectedPeriodo ? (manualCourseIdsByPeriodo[selectedPeriodo] ?? []) : []
-  const manualLlevandoIds = selectedPeriodo ? (manualLlevandoIdsByPeriodo[selectedPeriodo] ?? []) : []
-  const manualCourseIds = isLlevando ? manualLlevandoIds : manualOpcionIds
+  const manualOpcionIds = store.selectedPeriodo ? (store.manualCourseIdsByPeriodo[store.selectedPeriodo] ?? []) : []
+  const manualCourseIds = isLlevando ? store.llevandoManualIds : manualOpcionIds
 
   const allTrackedCourseIds = useMemo(
     () =>
@@ -67,16 +70,12 @@ export default function ScheduleTab() {
   // Un solo orden de colores y nombres para todas las hojas del Excel.
   const exportCourseIds = useMemo(
     () =>
-      Array.from(
-        new Set([
-          ...planeadasIds,
-          ...llevandoIds,
-          ...manualOpcionIds,
-          ...manualLlevandoIds,
-          ...schedules.flatMap((s) => Object.keys(s.selectedGroups)),
-        ]),
-      ),
-    [planeadasIds, llevandoIds, manualOpcionIds, manualLlevandoIds, schedules],
+      isLlevando
+        ? allTrackedCourseIds
+        : Array.from(
+            new Set([...planeadasIds, ...manualOpcionIds, ...schedules.flatMap((s) => Object.keys(s.selectedGroups))]),
+          ),
+    [isLlevando, allTrackedCourseIds, planeadasIds, manualOpcionIds, schedules],
   )
 
   const courseNames = useMemo(() => {
@@ -87,35 +86,37 @@ export default function ScheduleTab() {
     return names
   }, [planData, allTrackedCourseIds, exportCourseIds, groupsByCourse])
 
-  // Aviso de Llevando: ninguna de mis materias tiene grupos en este periodo.
-  const llevandoSinGrupos = isLlevando && llevandoIds.length > 0 && llevandoIds.every((id) => !groupsByCourse[id]?.length)
-  const periodoSugerido = llevandoSinGrupos ? periodoConGruposDe(llevandoIds, selectedPeriodo) : null
-
+  // "Llevar este horario": si Llevando está en otro periodo, se reemplaza por completo.
+  const samePeriodo = store.llevandoPeriodo === store.selectedPeriodo
   const enrollment = useMemo(
     () =>
-      !isLlevando && activeSchedule && llevandoSchedule && planData
+      !isLlevando && activeSchedule && planData
         ? computeEnrollment(
             activeSchedule.selectedGroups,
             new Set(Object.keys(planData)),
-            groupsByCourse,
-            llevandoSchedule.selectedGroups,
-            manualLlevandoIds,
+            store.groupsByCourse,
+            samePeriodo ? store.llevandoSelectedGroups : {},
+            samePeriodo ? store.llevandoManualIds : [],
           )
         : null,
-    [isLlevando, activeSchedule, llevandoSchedule, planData, groupsByCourse, manualLlevandoIds],
+    [isLlevando, activeSchedule, planData, store.groupsByCourse, samePeriodo, store.llevandoSelectedGroups, store.llevandoManualIds],
   )
-  const enrollCount = enrollment ? Object.keys(enrollment.nextGroups).length - Object.keys(llevandoSchedule?.selectedGroups ?? {}).length + enrollment.replaced.length : 0
+  const enrollCount = enrollment ? enrollment.planCourses.length + enrollment.manualCourses.length : 0
 
   const handleLlevar = () => {
     if (!activeSchedule || !enrollment || !planData) return
-    const n = enrollment.planCourses.length + enrollment.manualCourses.length
+    const n = enrollCount
+    const periodoLabel = horarioPeriodos.find((p) => p.slug === store.selectedPeriodo)?.label ?? store.selectedPeriodo
     const msg =
-      `¿Llevar "${activeSchedule.name}"? Sus grupos se copian a la pestaña Llevando y ` +
+      `¿Llevar "${activeSchedule.name}"? Sus grupos se copian a "Este semestre" y ` +
       (enrollment.planCourses.length === 1
         ? '1 materia del plan se marca como Llevando.'
         : `${enrollment.planCourses.length} materias del plan se marcan como Llevando.`) +
+      (samePeriodo
+        ? ''
+        : ` Este semestre estaba en otro periodo: pasa a ${periodoLabel} y sus grupos actuales se reemplazan.`) +
       (enrollment.replaced.length > 0
-        ? ` Se reemplazan los grupos que Llevando ya tenía de: ${enrollment.replaced.join(', ')}.`
+        ? ` Se reemplazan los grupos que ya tenía de: ${enrollment.replaced.join(', ')}.`
         : '') +
       ' La opción se queda como está.'
     if (n === 0 || !window.confirm(msg)) return
@@ -132,12 +133,15 @@ export default function ScheduleTab() {
 
   const handleDownload = async () => {
     if (!selectedPeriodo) return
-    if (schedules.length === 0) return
+    const toExport = isLlevando
+      ? [{ id: 'llevando', name: 'Este semestre', selectedGroups }]
+      : schedules
+    if (toExport.length === 0) return
     setDownloading(true)
     try {
       const { downloadScheduleWorkbook } = await import('./scheduleExport')
       await downloadScheduleWorkbook(
-        schedules,
+        toExport,
         groupsByCourse,
         courseNames,
         exportCourseIds,
@@ -177,7 +181,7 @@ export default function ScheduleTab() {
           </div>
         )}
 
-        <ScheduleOptionsBar />
+        {!isLlevando && <ScheduleOptionsBar />}
 
         <button
           onClick={handleDownload}
@@ -202,7 +206,7 @@ export default function ScheduleTab() {
           <button
             onClick={handleLlevar}
             disabled={!enrollment || enrollCount === 0}
-            title="Copia los grupos elegidos a la pestaña Llevando y marca esas materias como Llevando"
+            title="Copia los grupos elegidos a Este semestre y marca esas materias como Llevando"
             className="w-full mb-2 text-sm font-semibold rounded px-3 py-2 border disabled:opacity-40"
             style={{ borderColor: '#5762D5', color: '#5762D5' }}
           >
@@ -212,28 +216,14 @@ export default function ScheduleTab() {
 
         {isLlevando && (
           <p className="text-xs mb-3 text-itam-dark opacity-70">
-            Aquí armas el horario del semestre que estás cursando. Se llena con las materias marcadas como Llevando.
-          </p>
-        )}
-
-        {llevandoSinGrupos && (
-          <p className="text-xs mb-3 rounded p-2" style={{ background: '#E8EAFB', color: '#5762D5' }}>
-            Ninguna de tus materias en Llevando tiene grupos en este periodo.
-            {periodoSugerido && (
-              <>
-                {' '}
-                Abre{' '}
-                <button className="underline font-semibold" onClick={() => setPeriodo(periodoSugerido.slug)}>
-                  {periodoSugerido.label}
-                </button>
-                .
-              </>
-            )}
+            Aquí armas el horario del semestre que estás cursando, con su propio periodo. Se llena con las materias marcadas como Llevando.
           </p>
         )}
 
         <MateriaSearchBar
           trackedCourseIds={allTrackedCourseIds}
+          groupsByCourse={groupsByCourse}
+          onAdd={isLlevando ? store.addLlevandoManual : store.addManualCourse}
           onAdded={(id, profesores) => {
             if (profesores.length > 0) setProfesorPorMateria((prev) => ({ ...prev, [id]: profesores }))
           }}

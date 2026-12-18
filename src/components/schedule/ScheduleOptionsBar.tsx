@@ -1,4 +1,4 @@
-import { useScheduleStore } from '../../store/scheduleStore'
+import { useScheduleStore, nextOpcionName } from '../../store/scheduleStore'
 
 export default function ScheduleOptionsBar() {
   const selectedPeriodo = useScheduleStore((s) => s.selectedPeriodo)
@@ -14,7 +14,6 @@ export default function ScheduleOptionsBar() {
   if (!selectedPeriodo) return null
   const schedules = schedulesByPeriodo[selectedPeriodo] ?? []
   const activeId = activeScheduleIdByPeriodo[selectedPeriodo]
-  const opcionesCount = schedules.filter((s) => s.kind !== 'llevando').length
 
   return (
     <div className="mb-3">
@@ -22,24 +21,6 @@ export default function ScheduleOptionsBar() {
       <div className="flex flex-wrap gap-1.5">
         {schedules.map((schedule) => {
           const isActive = schedule.id === activeId
-          if (schedule.kind === 'llevando') {
-            return (
-              <button
-                key={schedule.id}
-                onClick={() => setActiveSchedule(schedule.id)}
-                aria-pressed={isActive}
-                title="El horario del semestre que estás cursando"
-                className="rounded text-xs px-2 py-1 font-semibold"
-                style={{
-                  background: isActive ? '#5762D5' : 'transparent',
-                  border: '1px solid #5762D5',
-                  color: isActive ? '#FCFAF8' : '#5762D5',
-                }}
-              >
-                ◐ {schedule.name}
-              </button>
-            )
-          }
           return (
             <div
               key={schedule.id}
@@ -72,7 +53,7 @@ export default function ScheduleOptionsBar() {
                   >
                     ⧉
                   </button>
-                  {opcionesCount > 1 && (
+                  {schedules.length > 1 && (
                     <button
                       onClick={() => {
                         if (window.confirm(`¿Eliminar el horario "${schedule.name}"?`)) {
@@ -93,7 +74,7 @@ export default function ScheduleOptionsBar() {
 
         <button
           onClick={() => {
-            const name = window.prompt('Nombre para el nuevo horario:', `Opción ${opcionesCount + 1}`)
+            const name = window.prompt('Nombre para el nuevo horario:', nextOpcionName(schedules))
             if (name !== null) createSchedule(name)
           }}
           className="rounded px-2 py-1 text-xs font-semibold border border-dashed border-itam-muted text-itam-dark"
@@ -105,14 +86,14 @@ export default function ScheduleOptionsBar() {
           onClick={() => {
             if (
               window.confirm(
-                '¿Limpiar las opciones de este periodo? Se perderán todas tus opciones guardadas y las materias agregadas por búsqueda en ellas. La pestaña Llevando no se toca.',
+                '¿Limpiar las opciones de este periodo? Se perderán todas tus opciones guardadas y las materias agregadas por búsqueda en ellas.',
               )
             ) {
               clearPeriodoSchedule()
             }
           }}
           className="rounded px-2 py-1 text-xs font-semibold border border-itam-muted text-itam-dark"
-          title="Borra las opciones guardadas y sus materias buscadas de este periodo (Llevando no se toca)"
+          title="Borra las opciones guardadas y sus materias buscadas de este periodo"
         >
           Limpiar horario
         </button>
