@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { useScheduleStore, ensureSchedules, migrateScheduleState, nextOpcionName } from './scheduleStore'
+import { useScheduleStore, ensureSchedules, migrateScheduleState, nextOpcionName, remapSavedSelections } from './scheduleStore'
 import type { SavedSchedule } from '../types/schedule'
 
 const PERIODO = 'primavera_2027_licenciatura'
@@ -205,5 +205,34 @@ describe('Opciones y Llevando con periodos independientes', () => {
       expect(store().llevandoSelectedGroups).toEqual({ 'COM-11114': '001', 'SDI-13760': '001' })
       expect(store().llevandoManualIds).toEqual(['SDI-13760'])
     })
+  })
+})
+
+describe('remapSavedSelections', () => {
+  const slug = 'primavera_2027_licenciatura'
+  const data = {
+    'COM-11114': [{
+      courseId: 'COM-11114', crn: '1198', grupo: '001', nombre: '', profesor: '',
+      horario: '', dias: '', salon: '', campus: '',
+    }],
+  }
+  const estado = (llevandoPeriodo: string) => ({
+    schedulesByPeriodo: { [slug]: [{ id: 'a', name: 'Opción 1', selectedGroups: { 'COM-11114': '001' } }] },
+    manualCourseIdsByPeriodo: { [slug]: ['COM-11114-LAB'] },
+    llevandoPeriodo,
+    llevandoSelectedGroups: { 'COM-11114': '001' },
+    llevandoManualIds: [],
+  })
+
+  it('convierte Opciones, buscadas y Llevando de Primavera 2027', () => {
+    const r = remapSavedSelections(estado(slug), data)
+    expect(r.schedulesByPeriodo[slug][0].selectedGroups).toEqual({ 'COM-11114': '1198' })
+    expect(r.manualCourseIdsByPeriodo[slug]).toEqual(['COM-11114'])
+    expect(r.llevandoSelectedGroups).toEqual({ 'COM-11114': '1198' })
+  })
+
+  it('no toca Llevando de otro periodo', () => {
+    const r = remapSavedSelections(estado('otono_2026_licenciatura'), data)
+    expect(r.llevandoSelectedGroups).toEqual({ 'COM-11114': '001' })
   })
 })

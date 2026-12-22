@@ -68,18 +68,21 @@ Vive en el header de `App.tsx` (junto al tab-switcher, alineado a la derecha), n
 
 ## Cómo se llenan los datos: `horarios_scraper.py` (raíz del repo)
 
-La fuente es `https://horariositam.com/js/datos/datos_index.js` (sitio de terceros), un JS estático con `periodo`, `actualizado` (ms) y `clases`. Un solo GET; los literales se parsean como JSON, no se ejecuta el JS. Solo stdlib. Hasta nov-2026 la fuente era ITACA (`itaca2.itam.mx`), que dejó de resolver en DNS.
+La fuente es la página oficial de Dirección Escolar (`https://sites.google.com/view/direccionescolaritam/servicios-escolares`), un Google Sites. El buscador de horarios viene embebido en un atributo `data-code`, con los datos como JSON comprimido (zlib + base64). Un solo GET, nunca se ejecuta el JS, solo stdlib. Fuentes anteriores: ITACA (hasta nov-2026) y horariositam.com (hasta dic-2026, se quedó atrás respecto a la oficial).
 
+- **El dataset se reconoce por su forma** (filas de 9 columnas con lista de sesiones), no por el nombre de la variable: la misma página trae exámenes finales y otros datos. Si no hay exactamente uno, falla.
+- **Periodo** del título "Horarios {Temporada} {Año}"; `scrapedAt` de "Información al {fecha}" (mediodía UTC), no de la hora de la corrida.
 - **Solo publica el periodo vigente.** Los periodos anteriores se conservan como JSON ya generados; `index.json` se actualiza por slug, ordenado por año y temporada (el último es el default de la UI).
-- **No trae CRN.** `crn` se llena con el número de grupo (único dentro de la materia, sigue siendo el id de selección) y la entrada del índice lleva `sinCrn: true`: `ScheduleTab` no muestra "CRN" y el Excel titula la columna "Grupo". Otoño 2026 y anteriores sí tienen CRN real.
-- **Los labs vienen como materia aparte** (`X-LAB`, grupo `001L`). El scraper fusiona `X-LAB/NNNL` como filas extra de `X/NNN` (mismo `crn`), que es la forma que esperan `groupByCrn` y `autoAssignSchedule`. Si no existe `X/NNN` (ej. varios talleres de Derecho sin grupos de teoría publicados), el lab queda como materia `X-LAB` independiente.
-- `scrapedAt` = `actualizado` de la fuente, no la hora de la corrida: sin datos nuevos no hay diff ni commit.
-- **Guard:** termina con error y sin escribir nada si cambia el formato, el periodo no es LICENCIATURA, hay menos de `MIN_GRUPOS` grupos o caen más de `MAX_CAIDA_PCT`% contra el JSON existente del mismo periodo. Existe porque el scraper anterior commiteó 91 de 522 materias durante la caída de ITACA.
+- **`crn` es el NRC.** Los periodos viejos conservan su CRN de ITACA.
+- **Una fila por sesión y profesor** (" / " separa profesores). Los labs ya vienen como otra sesión del mismo grupo. El salón de la sesión manda sobre el del grupo; la nota "Aulas PF" se anexa al salón. No hay `campus`.
+- **Grupos sin horario** se omiten con un `AVISO` en stderr.
+- **Horarios guardados por número de grupo:** Primavera 2027 se publicó un tiempo sin CRN. `src/algorithms/nrcRemap.ts` los convierte a NRC al rehidratar el store (idempotente; también pasa `X-LAB` a `X`).
+- **Guard:** termina con error y sin escribir nada si cambia el formato, hay menos de `MIN_GRUPOS` grupos o caen más de `MAX_CAIDA_PCT`% contra el JSON existente del mismo periodo. Existe porque un scraper anterior commiteó 91 de 522 materias durante la caída de ITACA.
 
 ### Output: `jsonHorarios/`
 
 - Un JSON por periodo: `jsonHorarios/{slug}.json`, forma `Record<courseId, Omit<ScheduleGroup, 'courseId'>[]>` (el `courseId` se inyecta al cargar, en `src/data/horariosLoader.ts`).
-- Manifiesto `jsonHorarios/index.json`: `HorarioPeriodo[]` — `{ slug, label, sCode, scrapedAt, materiasConGrupos, sinCrn? }`. `sCode` era el código de periodo de ITACA; vacío con la fuente nueva.
+- Manifiesto `jsonHorarios/index.json`: `HorarioPeriodo[]` — `{ slug, label, sCode, scrapedAt, materiasConGrupos, sinCrn? }`. `sCode` era el código de periodo de ITACA; vacío con la fuente actual. `sinCrn` ya no lo escribe el scraper; el frontend aún lo soporta.
 
 ### Automatización
 
@@ -89,6 +92,6 @@ La fuente es `https://horariositam.com/js/datos/datos_index.js` (sitio de tercer
 
 ```bash
 python horarios_scraper.py                     # descarga
-python horarios_scraper.py --archivo datos.js  # usa una copia local
+python horarios_scraper.py --archivo pagina.html  # usa una copia local
 python -m pytest test_horarios_scraper.py      # tests, sin red
 ```

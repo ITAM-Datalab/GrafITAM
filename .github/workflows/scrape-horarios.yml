@@ -2,7 +2,7 @@ name: Actualiza horarios
 
 on:
   schedule:
-    - cron: '0 11 * * *' # diario, 11:00 UTC (05:00 CDMX). La fuente es de terceros: una vez al dia basta
+    - cron: '0 11 * * *' # diario, 11:00 UTC (05:00 CDMX). Una vez al dia basta
   workflow_dispatch:
 
 permissions:

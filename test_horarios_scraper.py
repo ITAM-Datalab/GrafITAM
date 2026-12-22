@@ -1,92 +1,110 @@
+import base64
+import html
 import json
+import zlib
 
 import pytest
 
 import horarios_scraper as hs
 
 
-def grupo(num, dias, inicio, fin, profesor="ANA", salon="", campus=""):
-    return {
-        "grupo": num, "nombre": "COM-11114-ALGORITMOS", "profesor": profesor,
-        "creditos": "6", "horario": f"{inicio}-{fin}", "dias": dias,
-        "salon": salon, "campus": campus, "inicio": inicio, "fin": fin,
-    }
+def fila(clave="COM-11114", grupo="001", nrc="1198", sesiones=None, profesor="Lopez Ana", salon="311", nota=""):
+    if sesiones is None:
+        sesiones = [["Martes y jueves", "08:30 a 10:00", ""]]
+    return [0, clave, grupo, nrc, "ALGORITMOS", profesor, sesiones, salon, nota]
 
 
-def materia(clave, grupos, nombre="ALGORITMOS"):
-    return {"nombre": f"{clave}-{nombre}", "clave": clave, "grupos": grupos}
+def blob(valor):
+    return base64.b64encode(zlib.compress(json.dumps(valor).encode())).decode()
 
 
-def js(clases, periodo="PRIMAVERA 2027 LICENCIATURA"):
-    return (
-        'var actualizado = "1796701763418.5566";\n'
-        f"var periodo = {json.dumps(periodo)};\n"
-        f"var clases = {json.dumps(clases)};\n"
-        "var misProfesData = {};\n"
+EXAMENES = {"depts": [["COM", "Computacion"]], "days": [], "rows": [[0, "11114", "001", "X", "Y", 0, "07:00", ""]]}
+
+
+def pagina(filas, titulo="Horarios Primavera 2027", fecha="21 de diciembre de 2026", extra=""):
+    codigo = (
+        f"<h2>{titulo}</h2><script>"
+        f'var NOTA="Informaci\\u00f3n al {fecha}.";'
+        f'var Z="{blob(EXAMENES)}";'
+        f'var Z2="{blob({"depts": [["COM", "Computacion"]], "rows": filas})}";'
+        f"{extra}</script>"
     )
+    return f'<html><div data-code="{html.escape(codigo, quote=True)}"></div></html>'
 
 
-THEORY = materia("COM-11114", [
-    grupo("001", ["MA", "JU"], "08:30", "10:00"),
-    grupo("002", ["LU", "MI"], "11:30", "13:00"),
-])
-LAB = materia("COM-11114-LAB", [grupo("001L", ["VI"], "09:00", "10:00")])
+def transformar(*filas):
+    return hs.transformar(hs.parse_pagina(pagina(list(filas))))
 
 
-def test_parse_js():
-    fuente = hs.parse_js(js({"COM-11114": THEORY}))
+def test_parse_pagina():
+    fuente = hs.parse_pagina(pagina([fila()]))
     assert fuente.periodo == "PRIMAVERA 2027 LICENCIATURA"
-    assert fuente.actualizado.startswith("2026-12-")
-    assert list(fuente.clases) == ["COM-11114"]
+    assert fuente.actualizado == "2026-12-21T12:00:00+00:00"
+    assert fuente.filas == [fila()]
 
 
 @pytest.mark.parametrize("body", [
     "<html>503</html>",
-    'var periodo = "X";',
-    js({"COM-11114": THEORY}).replace("var clases = {", "var clases = {roto"),
-    js({}),
-    js({"A-1": {"clave": "A-1"}}),
-    js({"COM-11114": THEORY}, periodo="OTOÑO 2027 POSGRADO"),
+    pagina([]),
+    pagina([fila()[:8]]),
+    pagina([fila()], titulo="Horarios"),
+    pagina([fila()], extra="<h2>Horarios Otoño 2027</h2>"),
+    pagina([fila()], fecha="pronto"),
+    pagina([fila()], extra=f'var Z3="{blob({"depts": [], "rows": [fila()]})}";'),
 ])
-def test_formato_invalido(body):
+def test_pagina_invalida(body):
     with pytest.raises(hs.FuenteInvalida):
-        hs.transformar(hs.parse_js(body))
+        hs.parse_pagina(body)
+
+
+def test_titulo_escapado_en_js():
+    fuente = hs.parse_pagina(pagina([fila()], titulo="Horarios Oto\\u00f1o 2027"))
+    assert fuente.periodo == "OTOÑO 2027 LICENCIATURA"
 
 
 def test_grupo_con_formato_del_frontend():
-    data = hs.transformar(hs.parse_js(js({"COM-11114": THEORY})))
-    assert data["COM-11114"][0] == {
-        "crn": "001", "grupo": "001", "nombre": "ALGORITMOS", "profesor": "ANA",
-        "horario": "08:30-10:00", "dias": "MA JU", "salon": "", "campus": "",
-    }
+    assert transformar(fila()) == {"COM-11114": [{
+        "crn": "1198", "grupo": "001", "nombre": "ALGORITMOS", "profesor": "Lopez Ana",
+        "horario": "08:30-10:00", "dias": "MA JU", "salon": "311", "campus": "",
+    }]}
 
 
-def test_lab_se_fusiona_con_teoria_del_mismo_numero():
-    data = hs.transformar(hs.parse_js(js({"COM-11114": THEORY, "COM-11114-LAB": LAB})))
-    assert "COM-11114-LAB" not in data
-    rows = [g for g in data["COM-11114"] if g["crn"] == "001"]
-    assert [g["dias"] for g in rows] == ["MA JU", "VI"]
-    assert [g["dias"] for g in data["COM-11114"] if g["crn"] == "002"] == ["LU MI"]
+def test_una_fila_por_sesion_y_profesor_con_salon_de_la_sesion():
+    sesiones = [["Lunes, miércoles y viernes", "7:00 a 8:30", ""], ["Sábado", "09:00 a 10:00", "LI1"]]
+    rows = transformar(fila(sesiones=sesiones, profesor="Lopez Ana / Ruiz Luis"))["COM-11114"]
+    assert [(r["dias"], r["horario"], r["salon"], r["profesor"]) for r in rows] == [
+        ("LU MI VI", "07:00-08:30", "311", "Lopez Ana"),
+        ("LU MI VI", "07:00-08:30", "311", "Ruiz Luis"),
+        ("SA", "09:00-10:00", "LI1", "Lopez Ana"),
+        ("SA", "09:00-10:00", "LI1", "Ruiz Luis"),
+    ]
 
 
-def test_lab_sin_teoria_queda_independiente():
-    clases = {"COM-11114": materia("COM-11114", []), "COM-11114-LAB": LAB}
-    data = hs.transformar(hs.parse_js(js(clases)))
-    assert list(data) == ["COM-11114-LAB"]
-    assert data["COM-11114-LAB"][0]["crn"] == "001L"
+def test_nota_se_anexa_al_salon_del_grupo():
+    assert transformar(fila(salon="106", nota="Aulas PF"))["COM-11114"][0]["salon"] == "106 (Aulas PF)"
+    assert transformar(fila(salon="", nota="Aulas PF"))["COM-11114"][0]["salon"] == ""
 
 
-def test_lab_sin_numero_correspondiente_queda_independiente():
-    lab = materia("COM-11114-LAB", [grupo("009L", ["VI"], "09:00", "10:00")])
-    data = hs.transformar(hs.parse_js(js({"COM-11114": THEORY, "COM-11114-LAB": lab})))
-    assert [g["crn"] for g in data["COM-11114-LAB"]] == ["009L"]
-    assert len(data["COM-11114"]) == 2
+def test_grupo_sin_horario_se_omite_con_aviso(capsys):
+    data = transformar(fila(), fila(clave="MAT-24407", nrc="2000", sesiones=[]))
+    assert list(data) == ["COM-11114"]
+    assert "MAT-24407" in capsys.readouterr().err
 
 
-def test_grupo_duplicado_es_error():
-    g = grupo("001", ["MA"], "08:30", "10:00")
+@pytest.mark.parametrize("mala", [
+    fila(sesiones=[["Domingo", "08:30 a 10:00", ""]]),
+    fila(sesiones=[["Lunes", "por confirmar", ""]]),
+    fila(nrc=""),
+])
+def test_fila_inesperada_es_error(mala):
     with pytest.raises(hs.FuenteInvalida):
-        hs.transformar(hs.parse_js(js({"COM-11114": materia("COM-11114", [g, g])})))
+        transformar(mala)
+
+
+@pytest.mark.parametrize("otra", [fila(nrc="1199"), fila(grupo="002")])
+def test_grupo_o_nrc_duplicado_es_error(otra):
+    with pytest.raises(hs.FuenteInvalida):
+        transformar(fila(), otra)
 
 
 def datos(n):
@@ -113,21 +131,21 @@ def test_indice_conserva_otros_periodos_y_ordena():
 
 def test_main_escribe_y_es_idempotente(tmp_path, monkeypatch):
     monkeypatch.setattr(hs, "MIN_GRUPOS", 1)
-    archivo = tmp_path / "datos.js"
-    archivo.write_text(js({"COM-11114": THEORY}), encoding="utf-8")
+    archivo = tmp_path / "pagina.html"
+    archivo.write_text(pagina([fila()]), encoding="utf-8")
     out = tmp_path / "out"
     args = ["--archivo", str(archivo), "--salida", str(out)]
     hs.main(args)
     primero = {p.name: p.read_bytes() for p in out.iterdir()}
     index = json.loads(primero["index.json"])
-    assert index[0]["sinCrn"] is True
+    assert "sinCrn" not in index[0]
     assert set(primero) == {"index.json", "primavera_2027_licenciatura.json"}
     hs.main(args)
     assert {p.name: p.read_bytes() for p in out.iterdir()} == primero
 
 
 def test_main_no_escribe_nada_si_falla(tmp_path):
-    archivo = tmp_path / "datos.js"
+    archivo = tmp_path / "pagina.html"
     archivo.write_text("<html>503</html>", encoding="utf-8")
     out = tmp_path / "out"
     with pytest.raises(SystemExit) as e:

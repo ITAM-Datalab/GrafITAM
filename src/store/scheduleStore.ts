@@ -1,10 +1,11 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import type { ScheduleState, SavedSchedule, SelectedGroups } from '../types/schedule'
+import type { ScheduleData, ScheduleState, SavedSchedule, SelectedGroups } from '../types/schedule'
 import { autoAssignSchedule } from '../algorithms/scheduleAssign'
 import { computeEnrollment } from '../algorithms/enrollment'
 import { defaultPeriodoSlug, horarioPeriodos, loadHorariosForPeriodo } from '../data/horariosLoader'
 import { resolvePeriodoInicial } from '../algorithms/periodoInicial'
+import { PERIODO_GUARDADO_POR_GRUPO, remapToNrc } from '../algorithms/nrcRemap'
 
 const genId = () => Math.random().toString(36).slice(2, 10)
 
@@ -21,6 +22,36 @@ export function nextOpcionName(schedules: SavedSchedule[]): string {
 
 function defaultSchedule(name = 'Opción 1'): SavedSchedule {
   return { id: genId(), name, selectedGroups: {} }
+}
+
+type PersistedSelections = Pick<
+  ScheduleState,
+  'schedulesByPeriodo' | 'manualCourseIdsByPeriodo' | 'llevandoPeriodo' | 'llevandoSelectedGroups' | 'llevandoManualIds'
+>
+
+/** Convierte a NRC las Opciones y Llevando del periodo que se guardó por número de grupo. */
+export function remapSavedSelections(state: PersistedSelections, data: ScheduleData): PersistedSelections {
+  const slug = PERIODO_GUARDADO_POR_GRUPO
+  const schedules = state.schedulesByPeriodo[slug]
+  const manual = state.manualCourseIdsByPeriodo?.[slug]
+  const llevando =
+    state.llevandoPeriodo === slug
+      ? remapToNrc(state.llevandoSelectedGroups ?? {}, state.llevandoManualIds ?? [], data)
+      : null
+  return {
+    schedulesByPeriodo: schedules
+      ? {
+          ...state.schedulesByPeriodo,
+          [slug]: schedules.map((s) => ({ ...s, selectedGroups: remapToNrc(s.selectedGroups, [], data).selected })),
+        }
+      : state.schedulesByPeriodo,
+    manualCourseIdsByPeriodo: manual
+      ? { ...state.manualCourseIdsByPeriodo, [slug]: remapToNrc({}, manual, data).manualIds }
+      : state.manualCourseIdsByPeriodo,
+    llevandoPeriodo: state.llevandoPeriodo,
+    llevandoSelectedGroups: llevando ? llevando.selected : state.llevandoSelectedGroups,
+    llevandoManualIds: llevando ? llevando.manualIds : state.llevandoManualIds,
+  }
 }
 
 /** Todo periodo tiene al menos una Opción y un activo válido (por defecto la primera). */
@@ -329,6 +360,7 @@ export const useScheduleStore = create<ScheduleState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return
+        Object.assign(state, remapSavedSelections(state, loadHorariosForPeriodo(PERIODO_GUARDADO_POR_GRUPO)))
         const slugs = horarioPeriodos.map((p) => p.slug)
         const slug = resolvePeriodoInicial(state.selectedPeriodo, state.defaultPeriodoVisto, slugs)
         state.defaultPeriodoVisto = defaultPeriodoSlug() ?? undefined

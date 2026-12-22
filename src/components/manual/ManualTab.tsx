@@ -145,7 +145,7 @@ export default function ManualTab() {
         <Section title="¿Cómo armo mi horario de clases?">
           <p>
             En la pestaña <strong className="font-semibold">Planear Horario</strong>, elige el periodo: se cargan
-            los grupos publicados (vía horariositam.com) de tus materias marcadas como Planeada. Si buscas una materia
+            los grupos publicados por Dirección Escolar de tus materias marcadas como Planeada. Si buscas una materia
             fuera de tu plan (ej. una optativa libre), agrégala con el buscador del sidebar. El buscador también encuentra por
             profesor: escribe su nombre (sin acentos está bien) y salen las materias que da ese periodo; al agregar una,
             sus grupos con ese profesor llevan la etiqueta "Tu profesor".
