@@ -23,7 +23,7 @@ npm run build       # compila a dist/ (tsc + vite)
 npm run preview     # sirve dist/ localmente
 python txt_json.py  # regenera JSONs desde PDFs en 2025_01/
 python diagnostic.py # script de debug ad-hoc (parseo de CDA-A.pdf/CDA-B.pdf), no es parte del pipeline
-python horarios_scraper.py # descarga horarios del periodo LICENCIATURA vigente desde horariositam.com -> jsonHorarios/
+python horarios_scraper.py # descarga horarios del periodo LICENCIATURA vigente desde la página de Dirección Escolar -> jsonHorarios/
 npm test            # vitest, corre los tests de src/algorithms/
 ```
 
@@ -38,14 +38,9 @@ Además, `/.github/workflows/scrape-horarios.yml` corre `horarios_scraper.py` di
 
 ## Git — remotos
 
-El repo local tiene dos remotos, y **no son igual de importantes**:
+El repo canónico es `ITAM-Datalab/GrafITAM`: cualquier fix o feature termina ahí. El nombre del remoto depende del clon (`git remote -v`): puede ser `origin`, o `upstream` si `origin` apunta a un fork personal (`BraulioLoz/GrafITAM`), que no es prioridad mantener sincronizado.
 
-- `upstream` (`ITAM-Datalab/GrafITAM`) — el repo real/canónico. **Es el que siempre debe quedar al día** — cualquier fix o feature termina aquí.
-- `origin` (`BraulioLoz/GrafITAM`) — fork personal de Braulio. No es prioridad mantenerlo sincronizado; si queda atrás o diverge, no importa. Solo existía como destino de push antes de que `ReportIssueModal` apuntara al repo correcto (ver `src/components/schedule/CLAUDE.md`).
-
-**Al hacer push a los dos, cuidado con conflictos falsos en `jsonHorarios/index.json`**: como `scrape-horarios.yml` corre en cada repo (`origin` y `upstream` tienen el workflow habilitado por separado), cada uno genera su propio commit automático `chore(horarios): actualiza datos de horarios <fecha>` de forma independiente, con timestamps distintos — esto hace que `origin/main` y `upstream/main` diverjan aunque el resto del código sea idéntico. Si haces `git pull --rebase <remoto> main` y el remoto de destino no tiene ese commit automático específico (porque generó el suyo propio), vas a ver un conflicto en `jsonHorarios/index.json` al intentar reproducirlo. Como es solo un snapshot de datos regenerable (el remoto de destino ya tiene su propia versión equivalente), la resolución es simplemente `git rebase --skip` ese commit puntual — no hay nada que reconciliar a mano, el scraper lo vuelve a actualizar en la siguiente corrida.
-
-Recomendación práctica: pushear directo a `upstream` sin preocuparte por mantener `origin` sincronizado, salvo que se pida explícitamente.
+**Conflictos falsos en `jsonHorarios/index.json` si hay fork**: `scrape-horarios.yml` corre en cada repo que lo tenga habilitado y cada uno genera su propio commit `chore(horarios): ...`, así que divergen aunque el código sea idéntico. Al hacer `git pull --rebase`, la resolución es `git rebase --skip` de ese commit: es un snapshot regenerable.
 
 ## Schema JSON de los planes
 
@@ -77,7 +72,7 @@ Recomendación práctica: pushear directo a `upstream` sin preocuparte por mante
 
 ## Schema JSON de los horarios
 
-`jsonHorarios/` — generado por `horarios_scraper.py` (fuente: horariositam.com; ITACA hasta nov-2026, ver `src/components/schedule/CLAUDE.md`):
+`jsonHorarios/` — generado por `horarios_scraper.py` (fuente: la página oficial de Dirección Escolar; antes horariositam.com e ITACA, ver `src/components/schedule/CLAUDE.md`):
 
 - `jsonHorarios/{slug}.json` — un archivo por periodo LICENCIATURA vigente, forma `Record<courseId, ScheduleGroup[]>` (sin el campo `courseId` dentro de cada grupo; se inyecta al cargar):
 
@@ -85,7 +80,7 @@ Recomendación práctica: pushear directo a `upstream` sin preocuparte por mante
 {
   "MAT-14100": [
     {
-      "crn": "2341",
+      "crn": "1198",
       "grupo": "001",
       "nombre": "CALCULO DIF. E INT., II",
       "profesor": "JOSE DEL NIÑO JESUS CAMPERO PARDO",
@@ -98,7 +93,7 @@ Recomendación práctica: pushear directo a `upstream` sin preocuparte por mante
 }
 ```
 
-- `jsonHorarios/index.json` — manifiesto `HorarioPeriodo[]`: `{ slug, label, sCode, scrapedAt, materiasConGrupos }`, ordenado por año y temporada (el último es el periodo más reciente, default de la UI). Los periodos con `sinCrn: true` no tienen CRN real: `crn` es el número de grupo.
+- `jsonHorarios/index.json` — manifiesto `HorarioPeriodo[]`: `{ slug, label, sCode, scrapedAt, materiasConGrupos }`, ordenado por año y temporada (el último es el periodo más reciente, default de la UI). `crn` es el NRC oficial.
 
 ## Issues conocidos de los datos
 

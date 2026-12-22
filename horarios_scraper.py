@@ -1,36 +1,41 @@
-"""Descarga los horarios del periodo LICENCIATURA vigente desde horariositam.com.
+"""Descarga los horarios de licenciatura de la pagina oficial de Direccion Escolar.
 
 Genera jsonHorarios/{slug}.json con forma Record<courseId, ScheduleGroup[]> (mismo
 schema que src/types/schedule.ts) y actualiza el manifiesto jsonHorarios/index.json.
 
-La fuente es un JS estatico que declara `periodo`, `actualizado` y `clases`; los
-literales se parsean como JSON, nunca se ejecuta el JS. Solo stdlib.
-
-La fuente no publica CRN: `crn` se llena con el numero de grupo (unico dentro de
-la materia) y el periodo se marca `sinCrn` para que la UI no lo muestre como CRN.
+La pagina es un Google Sites: el buscador de horarios vive en un atributo
+`data-code`, con los datos como JSON comprimido (zlib + base64). Nunca se ejecuta
+el JS. Solo stdlib. `crn` se llena con el NRC.
 
 Si algo no cuadra (formato distinto, caida brusca de grupos) termina con error
 sin escribir ningun archivo.
 """
 import argparse
+import base64
+import html
 import json
 import os
 import re
 import sys
 import urllib.request
+import zlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-FUENTE_URL = "https://horariositam.com/js/datos/datos_index.js"
+FUENTE_URL = "https://sites.google.com/view/direccionescolaritam/servicios-escolares"
 OUT_DIR = "jsonHorarios"
-HEADERS = {"User-Agent": "GrafItam-horarios-scraper/2.0"}
+HEADERS = {"User-Agent": "GrafItam-horarios-scraper/3.0"}
 
 MIN_GRUPOS = 20  # piso absoluto para un periodo nunca visto; bajo porque verano es chico (2026: 55 grupos)
 MAX_CAIDA_PCT = 30  # contra el JSON existente del mismo periodo
 
-LAB_SUFIJO = "-LAB"
-PREFIJO_CLAVE_RE = re.compile(r"^[A-Z]+-\d+-")
+DIAS = {"lunes": "LU", "martes": "MA", "miércoles": "MI", "jueves": "JU", "viernes": "VI", "sábado": "SA"}
+MESES = (
+    "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre"
+).split()
 TEMPORADAS = {"PRIMAVERA": 0, "VERANO": 1, "OTOÑO": 2}
+# depto, clave, grupo, NRC, nombre, profesor, sesiones, salon, nota
+COLUMNAS = 9
 
 
 class FuenteInvalida(Exception):
@@ -41,7 +46,7 @@ class FuenteInvalida(Exception):
 class Fuente:
     periodo: str
     actualizado: str  # ISO 8601 UTC
-    clases: dict
+    filas: list
 
 
 def descargar() -> str:
@@ -50,79 +55,110 @@ def descargar() -> str:
         return resp.read().decode("utf-8")
 
 
-def _literal(body: str, nombre: str):
-    match = re.search(rf"\b(?:var|let|const)\s+{nombre}\s*=\s*", body)
-    if not match:
-        raise FuenteInvalida(f"no se encontro la variable `{nombre}`")
+def _es_dataset_de_horarios(valor) -> bool:
+    """Se reconoce por su forma: la pagina trae otros datasets (ej. examenes finales)."""
+    filas = valor.get("rows") if isinstance(valor, dict) else None
+    return bool(filas) and isinstance(filas, list) and all(
+        isinstance(f, list) and len(f) == COLUMNAS and isinstance(f[6], list) for f in filas
+    )
+
+
+def _filas_de_horarios(codigo: str) -> list:
+    encontrados = []
+    for texto in re.findall(r"""["'](e[A-Za-z0-9+/]{20,}={0,2})["']""", codigo):
+        try:
+            valor = json.loads(zlib.decompress(base64.b64decode(texto)))
+        except (ValueError, zlib.error):
+            continue
+        if _es_dataset_de_horarios(valor):
+            encontrados.append(valor["rows"])
+    if len(encontrados) != 1:
+        raise FuenteInvalida(f"se esperaba un dataset de horarios y hay {len(encontrados)}")
+    return encontrados[0]
+
+
+def _unico(valores: set, que: str):
+    if len(valores) != 1:
+        raise FuenteInvalida(f"se esperaba un solo {que} y hay {len(valores)}: {sorted(valores)}")
+    return valores.pop()
+
+
+def parse_pagina(body: str) -> Fuente:
+    codigo = "\n".join(html.unescape(c) for c in re.findall(r'data-code="([^"]*)"', body))
+    if not codigo:
+        raise FuenteInvalida("la pagina no trae ningun `data-code`")
+    filas = _filas_de_horarios(codigo)
+
+    # Parte del texto vive en strings de JS, con los acentos como \uXXXX.
+    texto = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), html.unescape(codigo))
+    temporada, anio = _unico(
+        set(re.findall(r"Horarios (Primavera|Verano|Otoño) (20\d\d)", texto)), "periodo"
+    )
+    dia, mes, anio_info = _unico(
+        set(re.findall(r"Información al (\d{1,2}) de (\w+) de (20\d\d)", texto)),
+        "fecha de informacion",
+    )
     try:
-        return json.JSONDecoder().raw_decode(body, match.end())[0]
+        # Mediodia UTC: la fecha no cambia al mostrarse en hora de Mexico.
+        momento = datetime(int(anio_info), MESES.index(mes.lower()) + 1, int(dia), 12, tzinfo=timezone.utc)
     except ValueError as e:
-        raise FuenteInvalida(f"`{nombre}` no es JSON valido: {e}") from e
+        raise FuenteInvalida(f"fecha de informacion invalida: {e}") from e
+    return Fuente(f"{temporada.upper()} {anio} LICENCIATURA", momento.isoformat(timespec="seconds"), filas)
 
 
-def parse_js(body: str) -> Fuente:
-    periodo = _literal(body, "periodo")
-    clases = _literal(body, "clases")
-    try:
-        momento = datetime.fromtimestamp(float(_literal(body, "actualizado")) / 1000, timezone.utc)
-    except (TypeError, ValueError, OverflowError) as e:
-        raise FuenteInvalida(f"`actualizado` no es un timestamp en ms: {e}") from e
-    if not isinstance(periodo, str) or not isinstance(clases, dict) or not clases:
-        raise FuenteInvalida("`periodo` debe ser string y `clases` un objeto no vacio")
-    return Fuente(periodo, momento.isoformat(timespec="seconds"), clases)
+def _dias(texto: str) -> str:
+    nombres = [n for n in re.split(r",\s*|\s+y\s+", texto.strip().lower()) if n]
+    if not nombres or any(n not in DIAS for n in nombres):
+        raise FuenteInvalida(f"dias inesperados: {texto!r}")
+    return " ".join(DIAS[n] for n in nombres)
 
 
-def _convertir_grupo(clave: str, g: dict) -> dict:
-    try:
-        row = {
-            "crn": g["grupo"],
-            "grupo": g["grupo"],
-            "nombre": PREFIJO_CLAVE_RE.sub("", g["nombre"]),
-            "profesor": g["profesor"],
-            "horario": g["horario"],
-            "dias": " ".join(g["dias"]),
-            "salon": g["salon"],
-            "campus": g["campus"],
-        }
-    except (KeyError, TypeError) as e:
-        raise FuenteInvalida(f"grupo con formato inesperado en {clave}: {e!r}") from e
-    if not re.fullmatch(r"\d{1,2}:\d{2}-\d{1,2}:\d{2}", row["horario"]) or not row["dias"]:
-        raise FuenteInvalida(f"horario o dias inesperados en {clave} grupo {row['grupo']}")
-    return row
+def _horario(texto: str) -> str:
+    match = re.fullmatch(r"(\d{1,2}):(\d{2}) a (\d{1,2}):(\d{2})", texto.strip())
+    if not match:
+        raise FuenteInvalida(f"horario inesperado: {texto!r}")
+    h1, m1, h2, m2 = match.groups()
+    return f"{int(h1):02d}:{m1}-{int(h2):02d}:{m2}"
+
+
+def _convertir_fila(fila: list) -> list[dict]:
+    """Una fila por sesion y profesor, que es la forma que esperan groupByCrn y el buscador."""
+    _, clave, grupo, nrc, nombre, profesor, sesiones, salon, nota = fila
+    if not all(isinstance(v, str) and v for v in (clave, grupo, nrc, nombre)):
+        raise FuenteInvalida(f"fila sin clave, grupo, NRC o nombre: {fila[1:5]}")
+    if salon and nota:
+        salon = f"{salon} ({nota})"
+
+    rows = []
+    for sesion in sesiones:
+        try:
+            dias, horas, salon_sesion = sesion
+            base = {
+                "crn": nrc, "grupo": grupo, "nombre": nombre, "horario": _horario(horas),
+                "dias": _dias(dias), "salon": salon_sesion or salon, "campus": "",
+            }
+        except (ValueError, TypeError, AttributeError) as e:
+            raise FuenteInvalida(f"sesion con formato inesperado en {clave} grupo {grupo}: {sesion!r}") from e
+        rows += [{**base, "profesor": p.strip()} for p in (profesor or "").split(" / ")]
+    return rows
 
 
 def transformar(fuente: Fuente) -> dict[str, list[dict]]:
-    if "LICENCIATURA" not in fuente.periodo.upper():
-        raise FuenteInvalida(f"el periodo publicado no es de licenciatura: {fuente.periodo!r}")
-
     data: dict[str, list[dict]] = {}
-    for clave, materia in fuente.clases.items():
-        grupos = materia.get("grupos") if isinstance(materia, dict) else None
-        if not isinstance(grupos, list):
-            raise FuenteInvalida(f"{clave} no trae la lista `grupos`")
-        rows = [_convertir_grupo(clave, g) for g in grupos]
-        if len({r["grupo"] for r in rows}) != len(rows):
-            raise FuenteInvalida(f"{clave} trae numeros de grupo repetidos")
+    grupos, nrcs, sin_horario = set(), set(), []
+    for fila in fuente.filas:
+        rows = _convertir_fila(fila)
+        clave, grupo, nrc = fila[1], fila[2], fila[3]
+        if (clave, grupo) in grupos or nrc in nrcs:
+            raise FuenteInvalida(f"grupo o NRC repetido: {clave} grupo {grupo}, NRC {nrc}")
+        grupos.add((clave, grupo))
+        nrcs.add(nrc)
         if rows:
-            data[clave] = rows
-
-    # Los labs vienen como materia aparte: X-LAB/001L es una sesion mas de X/001.
-    # Sin grupo de teoria con ese numero, el lab se queda como materia X-LAB.
-    for clave_lab in [c for c in data if c.endswith(LAB_SUFIJO)]:
-        teoria = data.get(clave_lab.removesuffix(LAB_SUFIJO), [])
-        por_numero = {r["grupo"]: r for r in teoria}
-        sueltos = []
-        for lab in data[clave_lab]:
-            pareja = por_numero.get(lab["grupo"].removesuffix("L"))
-            if pareja and lab["grupo"].endswith("L"):
-                teoria.append({**lab, "crn": pareja["crn"], "grupo": pareja["grupo"], "nombre": pareja["nombre"]})
-            else:
-                sueltos.append(lab)
-        if sueltos:
-            data[clave_lab] = sueltos
+            data.setdefault(clave, []).extend(rows)
         else:
-            del data[clave_lab]
-
+            sin_horario.append(f"{clave}/{grupo}")
+    if sin_horario:
+        print(f"AVISO: grupos sin horario, omitidos: {', '.join(sin_horario)}", file=sys.stderr)
     return data
 
 
@@ -175,7 +211,7 @@ def _escribir_json(path: str, valor, **kwargs) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--archivo", help="usar una copia local de datos_index.js en vez de descargar")
+    parser.add_argument("--archivo", help="usar una copia local del HTML de la pagina en vez de descargar")
     parser.add_argument("--salida", default=OUT_DIR, help=f"directorio de salida (default: {OUT_DIR})")
     args = parser.parse_args(argv)
 
@@ -185,7 +221,7 @@ def main(argv: list[str] | None = None) -> None:
                 body = f.read()
         else:
             body = descargar()
-        fuente = parse_js(body)
+        fuente = parse_pagina(body)
         data = transformar(fuente)
         slug = slugify(fuente.periodo)
         out_path = os.path.join(args.salida, f"{slug}.json")
@@ -199,7 +235,6 @@ def main(argv: list[str] | None = None) -> None:
                 "sCode": "",
                 "scrapedAt": fuente.actualizado,
                 "materiasConGrupos": len(data),
-                "sinCrn": True,
             },
         )
     except (FuenteInvalida, OSError, ValueError) as e:
