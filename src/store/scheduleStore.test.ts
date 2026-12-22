@@ -236,3 +236,16 @@ describe('remapSavedSelections', () => {
     expect(r.llevandoSelectedGroups).toEqual({ 'COM-11114': '001' })
   })
 })
+
+describe('referencia para avisar cambios', () => {
+  it('se registra al elegir un grupo y se borra al quitarlo', () => {
+    const slug = 'primavera_2027_licenciatura'
+    useScheduleStore.getState().setPeriodo(slug)
+    const [courseId, groups] = Object.entries(useScheduleStore.getState().groupsByCourse)[0]
+    const key = `${courseId}|${groups[0].crn}`
+    useScheduleStore.getState().selectGroup(courseId, groups[0].crn)
+    expect(useScheduleStore.getState().seenByPeriodo[slug][key].length).toBeGreaterThan(0)
+    useScheduleStore.getState().clearGroup(courseId)
+    expect(useScheduleStore.getState().seenByPeriodo[slug]?.[key]).toBeUndefined()
+  })
+})

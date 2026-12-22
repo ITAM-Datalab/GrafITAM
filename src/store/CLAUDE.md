@@ -119,3 +119,7 @@ Persisten `selectedPeriodo`, `defaultPeriodoVisto`, `schedulesByPeriodo`, `activ
 - `setPeriodoLlevando(slug)` — cambia el periodo de Llevando; **descarta `llevandoSelectedGroups`** (los CRN no son comparables entre periodos) pero conserva `llevandoManualIds`.
 - `selectLlevandoGroup` / `clearLlevandoGroup` / `addLlevandoManual` / `removeLlevandoManual` — equivalentes para Llevando.
 - `copyToLlevando(sourceId, planCourseIds)` — "Llevar este horario" (`computeEnrollment`, `src/algorithms/enrollment.ts`). Mismo periodo: fusiona (conserva lo que Llevando tenía, reemplaza solo lo que coincide, las materias fuera del plan pasan a `llevandoManualIds`). **Periodo distinto:** Llevando pasa al periodo de la Opción y se reemplaza por completo. La Opción no cambia; marcar las materias como Llevando lo orquesta `ScheduleTab.tsx` con `markLlevando` de `curriculumStore` (los stores no se leen entre sí).
+
+## `seenByPeriodo` (aviso de cambios)
+
+Persistido. Referencia de cada grupo elegido por periodo; `registrarVistos` corre al crear el store y por `subscribe` cuando cambian las selecciones. Ver `src/components/schedule/CLAUDE.md`.

@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 
 FUENTE_URL = "https://sites.google.com/view/direccionescolaritam/servicios-escolares"
 OUT_DIR = "jsonHorarios"
+EXAMENES_DIR = "jsonExamenes"
 HEADERS = {"User-Agent": "GrafItam-horarios-scraper/3.0"}
 
 MIN_GRUPOS = 20  # piso absoluto para un periodo nunca visto; bajo porque verano es chico (2026: 55 grupos)
@@ -63,15 +64,16 @@ def _es_dataset_de_horarios(valor) -> bool:
     )
 
 
-def _filas_de_horarios(codigo: str) -> list:
-    encontrados = []
+def _datasets(codigo: str):
     for texto in re.findall(r"""["'](e[A-Za-z0-9+/]{20,}={0,2})["']""", codigo):
         try:
-            valor = json.loads(zlib.decompress(base64.b64decode(texto)))
+            yield json.loads(zlib.decompress(base64.b64decode(texto)))
         except (ValueError, zlib.error):
             continue
-        if _es_dataset_de_horarios(valor):
-            encontrados.append(valor["rows"])
+
+
+def _filas_de_horarios(codigo: str) -> list:
+    encontrados = [v["rows"] for v in _datasets(codigo) if _es_dataset_de_horarios(v)]
     if len(encontrados) != 1:
         raise FuenteInvalida(f"se esperaba un dataset de horarios y hay {len(encontrados)}")
     return encontrados[0]
@@ -83,14 +85,23 @@ def _unico(valores: set, que: str):
     return valores.pop()
 
 
-def parse_pagina(body: str) -> Fuente:
+def _codigo(body: str) -> str:
     codigo = "\n".join(html.unescape(c) for c in re.findall(r'data-code="([^"]*)"', body))
     if not codigo:
         raise FuenteInvalida("la pagina no trae ningun `data-code`")
+    return codigo
+
+
+def _texto(codigo: str) -> str:
+    # Parte del texto vive en strings de JS, con los acentos como \uXXXX.
+    return re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), html.unescape(codigo))
+
+
+def parse_pagina(body: str) -> Fuente:
+    codigo = _codigo(body)
     filas = _filas_de_horarios(codigo)
 
-    # Parte del texto vive en strings de JS, con los acentos como \uXXXX.
-    texto = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), html.unescape(codigo))
+    texto = _texto(codigo)
     temporada, anio = _unico(
         set(re.findall(r"Horarios (Primavera|Verano|Otoño) (20\d\d)", texto)), "periodo"
     )
@@ -162,6 +173,56 @@ def transformar(fuente: Fuente) -> dict[str, list[dict]]:
     return data
 
 
+def _es_dataset_de_examenes(valor) -> bool:
+    filas = valor.get("rows") if isinstance(valor, dict) else None
+    return (
+        bool(filas) and isinstance(filas, list) and "days" in valor and "depts" in valor
+        and all(isinstance(f, list) and len(f) == 8 for f in filas)
+    )
+
+
+def parse_examenes(body: str) -> tuple[str, dict[str, list[dict]]]:
+    """Regresa (slug del periodo, {clave: [{grupo, fecha, hora, salon}]})."""
+    codigo = _codigo(body)
+    encontrados = [v for v in _datasets(codigo) if _es_dataset_de_examenes(v)]
+    if len(encontrados) != 1:
+        raise FuenteInvalida(f"se esperaba un dataset de examenes y hay {len(encontrados)}")
+    temporada, anio = _unico(
+        set(re.findall(r"Exámenes finales (Primavera|Verano|Otoño) (20\d\d)", _texto(codigo))),
+        "periodo de examenes",
+    )
+
+    data: dict[str, list[dict]] = {}
+    valor = encontrados[0]
+    for fila in valor["rows"]:
+        try:
+            depto, numero, grupo, _, _, dia, hora, salon = fila
+            clave = f"{valor['depts'][depto][0]}-{numero}"
+            examen = {"grupo": grupo, "fecha": valor["days"][dia][0], "hora": hora, "salon": salon}
+        except (ValueError, TypeError, IndexError, KeyError) as e:
+            raise FuenteInvalida(f"examen con formato inesperado: {fila!r}") from e
+        if examen not in data.setdefault(clave, []):
+            data[clave].append(examen)
+    return slugify(f"{temporada} {anio} LICENCIATURA"), data
+
+
+def guardar_examenes(body: str, salida: str) -> None:
+    """Un fallo aqui solo avisa: los horarios ya se publicaron."""
+    try:
+        slug, data = parse_examenes(body)
+        path = os.path.join(salida, f"{slug}.json")
+        nuevos = sum(map(len, data.values()))
+        antes = sum(map(len, (_leer_json(path) or {}).values()))
+        if nuevos < MIN_GRUPOS or nuevos * 100 < antes * (100 - MAX_CAIDA_PCT):
+            raise FuenteInvalida(f"solo {nuevos} examenes (antes {antes})")
+    except (FuenteInvalida, OSError, ValueError) as e:
+        print(f"AVISO: examenes no actualizados: {e}", file=sys.stderr)
+        return
+    os.makedirs(salida, exist_ok=True)
+    _escribir_json(path, data, sort_keys=True)
+    print(f"examenes: {nuevos} -> {path}")
+
+
 def _contar_grupos(data: dict[str, list[dict]]) -> int:
     return sum(len({r["crn"] for r in rows}) for rows in data.values())
 
@@ -213,6 +274,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--archivo", help="usar una copia local del HTML de la pagina en vez de descargar")
     parser.add_argument("--salida", default=OUT_DIR, help=f"directorio de salida (default: {OUT_DIR})")
+    parser.add_argument("--salida-examenes", default=EXAMENES_DIR, help=f"default: {EXAMENES_DIR}")
     args = parser.parse_args(argv)
 
     try:
@@ -244,6 +306,7 @@ def main(argv: list[str] | None = None) -> None:
     _escribir_json(out_path, data, sort_keys=True)
     _escribir_json(index_path, index)
     print(f"{fuente.periodo}: {len(data)} materias, {_contar_grupos(data)} grupos -> {out_path}")
+    guardar_examenes(body, args.salida_examenes)
 
 
 if __name__ == "__main__":

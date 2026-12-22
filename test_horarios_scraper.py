@@ -18,14 +18,24 @@ def blob(valor):
     return base64.b64encode(zlib.compress(json.dumps(valor).encode())).decode()
 
 
-EXAMENES = {"depts": [["COM", "Computacion"]], "days": [], "rows": [[0, "11114", "001", "X", "Y", 0, "07:00", ""]]}
+def examen(clave="11114", grupo="001", dia=0, hora="07:00", salon=""):
+    return [0, clave, grupo, "ALGORITMOS", "Lopez Ana", dia, hora, salon]
 
 
-def pagina(filas, titulo="Horarios Primavera 2027", fecha="21 de diciembre de 2026", extra=""):
+def examenes(filas):
+    return {"depts": [["COM", "Computacion"]], "days": [["2026-12-07", "Lunes", "Lun"]], "rows": filas}
+
+
+EXAMENES = examenes([examen()])
+NOTA_EXAMENES = 'var N="documento \\u201cEx\\u00e1menes finales Oto\\u00f1o 2026\\u201d";'
+
+
+def pagina(filas, titulo="Horarios Primavera 2027", fecha="21 de diciembre de 2026", extra="", ex=EXAMENES,
+           nota=NOTA_EXAMENES):
     codigo = (
         f"<h2>{titulo}</h2><script>"
         f'var NOTA="Informaci\\u00f3n al {fecha}.";'
-        f'var Z="{blob(EXAMENES)}";'
+        f'{nota}var Z="{blob(ex)}";'
         f'var Z2="{blob({"depts": [["COM", "Computacion"]], "rows": filas})}";'
         f"{extra}</script>"
     )
@@ -134,7 +144,7 @@ def test_main_escribe_y_es_idempotente(tmp_path, monkeypatch):
     archivo = tmp_path / "pagina.html"
     archivo.write_text(pagina([fila()]), encoding="utf-8")
     out = tmp_path / "out"
-    args = ["--archivo", str(archivo), "--salida", str(out)]
+    args = ["--archivo", str(archivo), "--salida", str(out), "--salida-examenes", str(tmp_path / "ex")]
     hs.main(args)
     primero = {p.name: p.read_bytes() for p in out.iterdir()}
     index = json.loads(primero["index.json"])
@@ -152,3 +162,43 @@ def test_main_no_escribe_nada_si_falla(tmp_path):
         hs.main(["--archivo", str(archivo), "--salida", str(out)])
     assert e.value.code != 0
     assert not out.exists()
+
+
+def test_examenes():
+    body = pagina([fila()], ex=examenes([examen(), examen(), examen(grupo="002", salon="101")]))
+    slug, data = hs.parse_examenes(body)
+    assert slug == "otono_2026_licenciatura"
+    assert data == {"COM-11114": [
+        {"grupo": "001", "fecha": "2026-12-07", "hora": "07:00", "salon": ""},
+        {"grupo": "002", "fecha": "2026-12-07", "hora": "07:00", "salon": "101"},
+    ]}
+
+
+@pytest.mark.parametrize("body", [
+    pagina([fila()], nota=""),
+    pagina([fila()], ex=examenes([])),
+    pagina([fila()], ex=examenes([examen(dia=5)])),
+])
+def test_examenes_invalidos(body):
+    with pytest.raises(hs.FuenteInvalida):
+        hs.parse_examenes(body)
+
+
+def correr(tmp_path, body):
+    archivo = tmp_path / "pagina.html"
+    archivo.write_text(body, encoding="utf-8")
+    hs.main(["--archivo", str(archivo), "--salida", str(tmp_path / "h"), "--salida-examenes", str(tmp_path / "e")])
+
+
+def test_main_escribe_examenes(tmp_path, monkeypatch):
+    monkeypatch.setattr(hs, "MIN_GRUPOS", 1)
+    correr(tmp_path, pagina([fila()]))
+    assert (tmp_path / "e" / "otono_2026_licenciatura.json").exists()
+
+
+def test_fallo_de_examenes_no_frena_horarios(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(hs, "MIN_GRUPOS", 1)
+    correr(tmp_path, pagina([fila()], nota=""))
+    assert (tmp_path / "h" / "index.json").exists()
+    assert not (tmp_path / "e").exists()
+    assert "AVISO: examenes" in capsys.readouterr().err

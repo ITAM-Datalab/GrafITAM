@@ -6,6 +6,7 @@ import { computeEnrollment } from '../algorithms/enrollment'
 import { defaultPeriodoSlug, horarioPeriodos, loadHorariosForPeriodo } from '../data/horariosLoader'
 import { resolvePeriodoInicial } from '../algorithms/periodoInicial'
 import { PERIODO_GUARDADO_POR_GRUPO, remapToNrc } from '../algorithms/nrcRemap'
+import { acceptChanges, syncSeen } from '../algorithms/scheduleChanges'
 
 const genId = () => Math.random().toString(36).slice(2, 10)
 
@@ -141,6 +142,27 @@ export const useScheduleStore = create<ScheduleState>()(
         llevandoGroupsByCourse: {},
         llevandoSelectedGroups: {},
         llevandoManualIds: [],
+        seenByPeriodo: {},
+
+        registrarVistos: () => {
+          const { schedulesByPeriodo, llevandoPeriodo, llevandoSelectedGroups, seenByPeriodo } = get()
+          const slugs = new Set([...Object.keys(schedulesByPeriodo), ...(llevandoPeriodo ? [llevandoPeriodo] : [])])
+          const next = { ...seenByPeriodo }
+          for (const slug of slugs) {
+            const selections = [
+              ...(schedulesByPeriodo[slug] ?? []).flatMap((s) => Object.entries(s.selectedGroups)),
+              ...(slug === llevandoPeriodo ? Object.entries(llevandoSelectedGroups) : []),
+            ]
+            next[slug] = syncSeen(seenByPeriodo[slug] ?? {}, selections, loadHorariosForPeriodo(slug))
+          }
+          set({ seenByPeriodo: next })
+        },
+
+        aceptarCambios: (periodo, selections) => {
+          const { seenByPeriodo } = get()
+          const seen = acceptChanges(seenByPeriodo[periodo] ?? {}, selections, loadHorariosForPeriodo(periodo))
+          set({ seenByPeriodo: { ...seenByPeriodo, [periodo]: seen } })
+        },
 
         setPeriodo: (slug) => {
           const { schedulesByPeriodo, activeScheduleIdByPeriodo } = get()
@@ -357,6 +379,7 @@ export const useScheduleStore = create<ScheduleState>()(
         llevandoPeriodo: state.llevandoPeriodo,
         llevandoSelectedGroups: state.llevandoSelectedGroups,
         llevandoManualIds: state.llevandoManualIds,
+        seenByPeriodo: state.seenByPeriodo,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return
@@ -388,3 +411,11 @@ export const useScheduleStore = create<ScheduleState>()(
     },
   ),
 )
+
+// La referencia se guarda al abrir la app y cada vez que cambia una selección.
+useScheduleStore.getState().registrarVistos()
+useScheduleStore.subscribe((s, prev) => {
+  if (s.schedulesByPeriodo !== prev.schedulesByPeriodo || s.llevandoSelectedGroups !== prev.llevandoSelectedGroups) {
+    s.registrarVistos()
+  }
+})
