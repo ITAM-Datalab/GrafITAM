@@ -32,9 +32,10 @@ export default function ManualTab() {
           <p>
             El plan de estudios de tu carrera, como un grafo: cada materia es una tarjeta y las flechas muestran
             qué prerrequisitos necesita. Marca lo que ya cursaste, planea semestres futuros, y arma tu horario con
-            los grupos reales de cada periodo — usa las pestañas de arriba (<strong className="font-semibold">Plan
-            de Estudios</strong> y <strong className="font-semibold">Planear Horario</strong>) para moverte entre
-            las dos vistas.
+            los grupos reales de cada periodo — usa las pestañas <strong className="font-semibold">Plan
+            de Estudios</strong>, <strong className="font-semibold">Este semestre</strong> y{' '}
+            <strong className="font-semibold">Planear Horario</strong> para moverte entre ellas (en el celular están
+            abajo, como Plan, Semestre y Planear).
           </p>
         </Section>
 
@@ -107,7 +108,7 @@ export default function ManualTab() {
           </div>
           <p>
             Cuando te den calificaciones, el botón <strong className="font-semibold">Aprobar las que llevo</strong>{' '}
-            (arriba a la derecha) aprueba de golpe todo lo que tengas en Llevando. Si reprobaste alguna, cámbiala
+            (arriba) aprueba de golpe todo lo que tengas en Llevando. Si reprobaste alguna, cámbiala
             antes a Planeada. Puedes dejarla Planeada junto con la materia que le sigue, por si vas a meter
             solicitud de prerrequisitos.
           </p>
@@ -156,20 +157,36 @@ export default function ManualTab() {
             una combinación válida por ti.
           </p>
           <p>
-            Puedes guardar varias combinaciones con nombre (ej. "Opción A", "Opción B"... útil si un grupo se
+            Puedes guardar varias combinaciones con nombre (ej. "Opción 1", "Opción 2"... útil si un grupo se
             cierra y necesitas rearmar sin perder la anterior) y renombrar, duplicar o eliminar cada una desde la
             barra de opciones. "Descargar horario (Excel)" exporta todas tus opciones guardadas, una por hoja.
           </p>
           <p>
-            La pestaña <strong className="font-semibold">◐ Llevando</strong> (siempre la primera) es el horario del
-            semestre que estás cursando: lista tus materias marcadas como Llevando y no se renombra ni se elimina.
-            Si ya te inscribiste con una de tus opciones, usa "Llevar este horario": copia sus grupos a Llevando y
-            marca esas materias como Llevando; la opción se queda como estaba. Los grupos de lo que llevas están en
-            el periodo que cursas, no en el siguiente; si abres otro, la pestaña te avisa dónde están.
+            La pestaña <strong className="font-semibold">Este semestre</strong> es el horario del semestre que estás
+            cursando: lista tus materias marcadas como Llevando.
+            Si ya te inscribiste con una de tus opciones, usa "Llevar este horario": copia sus grupos a Este semestre y
+            marca esas materias como Llevando; la opción se queda como estaba. Este semestre tiene su propio periodo:
+            elige en él el que estás cursando.
           </p>
           <p>
-            "Limpiar horario" borra todas las opciones guardadas del periodo activo (no se puede deshacer; Llevando no se toca) — es
-            distinto de "Reiniciar" en la pestaña Plan de Estudios, ver abajo.
+            "Limpiar horario" borra todas las opciones guardadas del periodo activo (no se puede deshacer; Este semestre no se toca) — es
+            distinto de "Reiniciar", ver abajo.
+          </p>
+        </Section>
+
+        <Section title='¿Qué significa "Cambió tu horario"?'>
+          <p>
+            Que Dirección Escolar modificó un grupo que tenías elegido: hora, días, salón o profesor, o que ya no
+            aparece. El aviso muestra cómo estaba y cómo está ahora. "Entendido" lo quita; no cambia tu selección.
+          </p>
+          <p>Debajo del periodo se muestra la fecha de los datos.</p>
+        </Section>
+
+        <Section title="¿Dónde veo mis exámenes finales?">
+          <p>
+            Debajo del calendario, en Este semestre y en Planear Horario, salen fecha, hora y salón de los grupos
+            elegidos, y se marca si dos caen al mismo tiempo. Solo aparecen en los periodos para los que Dirección
+            Escolar ya publicó el calendario de exámenes.
           </p>
         </Section>
 
@@ -183,7 +200,7 @@ export default function ManualTab() {
 
         <Section title='¿Qué hace el botón "Reiniciar"?'>
           <p>
-            Borra todas las aprobaciones y planeaciones del plan de estudios activo (no se puede deshacer). No
+            Está en el encabezado (en el celular, "Reiniciar plan" dentro de Más). Borra todas las aprobaciones y planeaciones del plan de estudios activo (no se puede deshacer). No
             afecta tu horario guardado — son independientes, así que si también quieres empezar de cero ahí, usa
             "Limpiar horario" en la pestaña Planear Horario.
           </p>
@@ -191,7 +208,7 @@ export default function ManualTab() {
 
         <Section title="No encuentro mi materia, grupo o plan — ¿qué hago?">
           <p>
-            Usa el botón "Reporta un problema" (junto a las pestañas, arriba), llena el formulario y da clic en
+            Usa el botón "Reporta un problema" (junto a las pestañas; en el celular, "Reportar un problema" dentro de Más), llena el formulario y da clic en
             "Enviar reporte": va directo a revisión, sin necesitar cuenta de Google ni de GitHub. Si el envío
             falla, aparece la opción de reportarlo por Google Form en su lugar.
           </p>

@@ -23,6 +23,9 @@ export interface HorarioPeriodo {
   sinCrn?: boolean
 }
 
+/** Cómo se veía un grupo elegido la última vez que el usuario lo dio por visto. */
+export type SeenGroups = Record<string, Array<Pick<ScheduleGroup, 'grupo' | 'dias' | 'horario' | 'salon' | 'profesor'>>>
+
 export interface SavedSchedule {
   id: string
   name: string
@@ -49,6 +52,11 @@ export interface ScheduleState {
   llevandoSelectedGroups: SelectedGroups
   llevandoManualIds: string[]
 
+  /** Referencia para "cambió tu horario", por periodo y "clave|crn". */
+  seenByPeriodo: Record<string, SeenGroups>
+  registrarVistos: () => void
+  aceptarCambios: (periodo: string, selections: Array<[string, string]>) => void
+
   setPeriodo: (slug: string) => void
   selectGroup: (courseId: string, crn: string) => void
   clearGroup: (courseId: string) => void
@@ -73,3 +81,6 @@ export interface ScheduleState {
   /** Copia los grupos de una Opción a Llevando; si los periodos difieren, Llevando pasa al de la Opción y se reemplaza. */
   copyToLlevando: (sourceId: string, planCourseIds: string[]) => void
 }
+
+/** jsonExamenes/{slug}.json: exámenes finales por materia. */
+export type ExamData = Record<string, Array<{ grupo: string; fecha: string; hora: string; salon: string }>>

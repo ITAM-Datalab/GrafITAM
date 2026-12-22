@@ -10,6 +10,8 @@ import type { ScheduleGroup } from '../../types/schedule'
 import ScheduleCalendar from './ScheduleCalendar'
 import ScheduleOptionsBar from './ScheduleOptionsBar'
 import MateriaSearchBar from './MateriaSearchBar'
+import ScheduleChangesBanner from './ScheduleChangesBanner'
+import FinalExams from './FinalExams'
 
 interface Props {
   /** 'llevando' = pestaña "Este semestre"; 'opciones' = "Planear Horario". Cada una con su propio periodo. */
@@ -124,6 +126,14 @@ export default function ScheduleTab({ mode }: Props) {
     markLlevando(enrollment.planCourses)
   }
 
+  // Lo que revisa el aviso de cambios: Este semestre, o todas las Opciones del periodo.
+  const selections = useMemo(
+    () =>
+      isLlevando ? Object.entries(selectedGroups) : schedules.flatMap((s) => Object.entries(s.selectedGroups)),
+    [isLlevando, selectedGroups, schedules],
+  )
+  const scrapedAt = horarioPeriodos.find((p) => p.slug === selectedPeriodo)?.scrapedAt
+
   const selectedGroupObjects: ScheduleGroup[] = useMemo(() => {
     // Un CRN puede traer varias filas (teoría + laboratorio) -- incluirlas todas.
     return Object.entries(selectedGroups).flatMap(
@@ -179,6 +189,17 @@ export default function ScheduleTab({ mode }: Props) {
               ))}
             </select>
           </div>
+        )}
+
+        {scrapedAt && (
+          <p className="text-[10px] mb-3 text-itam-dark opacity-60">
+            Datos al{' '}
+            {new Date(scrapedAt).toLocaleDateString('es-MX', { dateStyle: 'long', timeZone: 'America/Mexico_City' })}
+          </p>
+        )}
+
+        {selectedPeriodo && (
+          <ScheduleChangesBanner periodo={selectedPeriodo} selections={selections} groupsByCourse={groupsByCourse} />
         )}
 
         {!isLlevando && <ScheduleOptionsBar />}
@@ -351,6 +372,14 @@ export default function ScheduleTab({ mode }: Props) {
           orderedCourseIds={allTrackedCourseIds}
           courseNames={courseNames}
         />
+        {selectedPeriodo && (
+          <FinalExams
+            periodo={selectedPeriodo}
+            selectedGroups={selectedGroups}
+            groupsByCourse={groupsByCourse}
+            courseNames={courseNames}
+          />
+        )}
       </div>
     </div>
   )

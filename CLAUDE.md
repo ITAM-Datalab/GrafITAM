@@ -95,6 +95,8 @@ El repo canónico es `ITAM-Datalab/GrafITAM`: cualquier fix o feature termina ah
 
 - `jsonHorarios/index.json` — manifiesto `HorarioPeriodo[]`: `{ slug, label, sCode, scrapedAt, materiasConGrupos }`, ordenado por año y temporada (el último es el periodo más reciente, default de la UI). `crn` es el NRC oficial.
 
+`jsonExamenes/{slug}.json` — exámenes finales del periodo que publique la misma página: `Record<courseId, {grupo, fecha, hora, salon}[]>`. Un fallo al leerlos no frena los horarios.
+
 ## Issues conocidos de los datos
 
 - **Prerreqs colgantes**: ~1,116 referencias a IDs que no existen en el mismo plan → guardados en `danglingPrerreqs`, no generan arista.

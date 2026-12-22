@@ -16,6 +16,14 @@ Dos pestañas de `App.tsx` (toggle sin react-router) comparten `ScheduleTab.tsx`
 - Botón "Descargar horario (Excel)": `import()` dinámico de `scheduleExport.ts` (no estático — `exceljs` pesa ~950 KB sin minificar/~272 KB gzip, y así solo se descarga cuando alguien realmente exporta, en vez de inflar el bundle principal para todos). Exporta **todos** los horarios guardados del periodo actual (uno por hoja).
 - **Layout responsive**: la raíz es `flex flex-col md:flex-row` — por debajo de `md:` el sidebar (antes `w-[420px]` fijo, más ancho que cualquier celular) pasa a `w-full` y se apila ARRIBA del calendario en vez de ir al lado; cada panel deja de manejar su propio scroll interno en móvil (`overflow-visible`) y es la raíz (`overflow-y-auto`) la que scrollea la pestaña completa. A partir de `md:` el comportamiento vuelve a ser el original: sidebar de ancho fijo con su propio scroll, calendario a la derecha con el suyo.
 
+## `ScheduleChangesBanner.tsx` ("Cambió tu horario")
+
+El store guarda en `seenByPeriodo` cómo se veía cada grupo elegido (`"clave|crn"`: días, hora, salón, profesor). La lógica es pura (`src/algorithms/scheduleChanges.ts`): `syncSeen` crea la referencia al abrir la app y al elegir, y conserva la vieja hasta que el usuario da "Entendido" (`aceptarCambios`). Un salón que antes venía vacío no cuenta. Un grupo que ya no existe se avisa aunque no haya referencia. No detecta cambios anteriores a la primera visita con esta función.
+
+## `FinalExams.tsx` (exámenes finales)
+
+Debajo del calendario, en ambas pestañas: exámenes de los grupos elegidos (cruce por clave + número de grupo, `src/algorithms/exams.ts`), con los choques marcados. Datos en `jsonExamenes/` (`src/data/examenesLoader.ts`); si el periodo no tiene archivo, no se dibuja nada.
+
 ## `MateriaSearchBar.tsx`
 
 Buscador por clave (ej. `EST-24124`), nombre de materia **o profesor** para ver el horario de **cualquier materia del periodo**, esté o no en el plan de estudios cargado — pensado para optativas, que `jsonPEs/` no incluye (ver "Issues conocidos de los datos" en el `CLAUDE.md` raíz). No hace falta traer datos extra: `groupsByCourse` ya trae **todo** el catálogo scrapeado del periodo (~500 materias, no solo las del plan — ver sección del scraper abajo), así que el buscador delega en `searchMaterias` (`src/algorithms/materiaSearch.ts`, puro): substring de clave o nombre, o nombre de profesor (sin acentos ni mayúsculas, vía `fold`; varias palabras deben estar en el **mismo** nombre de profesor), un resultado por materia con los profesores que coincidieron debajo, excluyendo lo ya en `trackedCourseIds` (prop, recibe `allTrackedCourseIds` de `ScheduleTab`), tope 30 con scroll. Recibe `groupsByCourse` y `onAdd` por props (cada pestaña tiene su catálogo y su lista de buscadas). Click en un resultado → `onAdd(id)` y `onAdded(id, profesores)`: `ScheduleTab` guarda esos profesores en estado local (no persiste) y marca "Tu profesor" en los grupos que los tienen.
@@ -84,9 +92,13 @@ La fuente es la página oficial de Dirección Escolar (`https://sites.google.com
 - Un JSON por periodo: `jsonHorarios/{slug}.json`, forma `Record<courseId, Omit<ScheduleGroup, 'courseId'>[]>` (el `courseId` se inyecta al cargar, en `src/data/horariosLoader.ts`).
 - Manifiesto `jsonHorarios/index.json`: `HorarioPeriodo[]` — `{ slug, label, sCode, scrapedAt, materiasConGrupos, sinCrn? }`. `sCode` era el código de periodo de ITACA; vacío con la fuente actual. `sinCrn` ya no lo escribe el scraper; el frontend aún lo soporta.
 
+### Output: `jsonExamenes/`
+
+El mismo scraper lee el dataset de exámenes (filas de 8 columnas con `days`) y el periodo de "Exámenes finales {Temporada} {Año}". Si falla, solo imprime `AVISO` y conserva el archivo anterior.
+
 ### Automatización
 
-`.github/workflows/scrape-horarios.yml` corre diario (cron) + `workflow_dispatch`. Si `jsonHorarios/` cambió, commitea a `main` con `github-actions[bot]` y después dispara `deploy.yml` con `gh workflow run`: un push hecho con `GITHUB_TOKEN` **no** dispara workflows `on: push`, así que sin ese paso Pages no se republica.
+`.github/workflows/scrape-horarios.yml` corre diario (cron) + `workflow_dispatch`. Si `jsonHorarios/` o `jsonExamenes/` cambiaron, commitea a `main` con `github-actions[bot]` y después dispara `deploy.yml` con `gh workflow run`: un push hecho con `GITHUB_TOKEN` **no** dispara workflows `on: push`, así que sin ese paso Pages no se republica.
 
 ### Correr manualmente
 
