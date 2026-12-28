@@ -17,12 +17,12 @@ const STEPS = [
   {
     n: '2',
     title: 'Marca tu avance',
-    body: 'Indica qué materias ya aprobaste y cuáles vas a llevar este semestre. Te decimos cuáles ya puedes cursar.',
+    body: 'Indica qué materias ya aprobaste, cuáles estás llevando y cuáles quieres llevar después. Te decimos cuáles ya puedes cursar.',
   },
   {
     n: '3',
     title: 'Arma tu horario',
-    body: 'Elige grupos sin traslapes con los horarios de cada periodo y copia tu lista para inscribirte.',
+    body: 'Elige grupos con los horarios reales del ITAM, sin traslapes, y copia tus CRNs listos para inscribirte.',
   },
 ]
 

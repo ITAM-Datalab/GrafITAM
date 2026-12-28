@@ -11,6 +11,8 @@ export default {
         'base-cream': '#F4EFEB',
         'base-bone':  '#FCFAF8',
         'alert-rust': '#8C5E58',
+        // Estado "Llevando" (mismo valor que COURSE_STATE_STYLES en algorithms/courseStatus.ts).
+        'llevando':   '#5762D5',
 
         // Tokens de DESIGN.md (rediseño: encabezado, bienvenida, Planear Horario).
         'canvas':         '#faf9f5',

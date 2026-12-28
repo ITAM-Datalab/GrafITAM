@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useState, useRef, useCallback } from 'react'
+import { useMemo, useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react'
 import {
   ReactFlow,
   Background,
@@ -16,13 +16,15 @@ import { useCurriculumStore } from '../store/curriculumStore'
 import {
   computeGridLayout,
   columnX,
-  summarizeSemesters,
   NODE_HEIGHT,
   NODE_WIDTH,
   SEMESTER_HEADER_Y,
 } from '../algorithms/dagreLayout'
 import { buildDependentsIndex, computeHoverHighlight, coreqEdgeId, prereqEdgeId } from '../algorithms/graphHighlight'
 import { wheelZoomFactor, zoomAroundPoint } from '../algorithms/wheelZoom'
+import { tooltipPosition } from '../algorithms/tooltipPosition'
+import { courseRelations } from '../algorithms/courseRelations'
+import { firstPendingSemester, groupBySemester } from '../algorithms/semesterGroups'
 import CourseNode, { type CourseNodeData } from './CourseNode'
 import SemesterHeader, { type SemesterHeaderData } from './SemesterHeader'
 import CoursePanel from './CoursePanel'
@@ -48,7 +50,16 @@ const MAX_ZOOM = 2
 /** Al abrir una materia desde el recuadro, el plan se centra en ella con al menos este zoom. */
 const FOCUS_MIN_ZOOM = 0.75
 
-export default function FlowCanvas() {
+interface Props {
+  /**
+   * Móvil: tocar una materia llama a esto (abre la hoja de materia) en vez de fijarla y mostrar
+   * el recuadro, y el zoom inicial enfoca desde el primer semestre pendiente en lugar de
+   * ajustar los 9 semestres (que a 375 px dejaba el grafo a ~11%).
+   */
+  onCourseSelect?: (courseId: string) => void
+}
+
+export default function FlowCanvas({ onCourseSelect }: Props = {}) {
   const planData = useCurriculumStore((s) => s.planData)
   const userState = useCurriculumStore((s) => s.userState)
   const validationErrors = useCurriculumStore((s) => s.validationErrors)
@@ -62,6 +73,7 @@ export default function FlowCanvas() {
   const hoverClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const flowRef = useRef<ReactFlowInstance | null>(null)
+  const tooltipRef = useRef<HTMLDivElement>(null)
 
   const errorSet = useMemo(
     () => new Set(validationErrors.map((e) => prereqEdgeId(e.prereqId, e.courseId))),
@@ -91,17 +103,17 @@ export default function FlowCanvas() {
   // se mueva y haga zoom junto con las tarjetas. No se puede seleccionar ni enfocar.
   const headerNodes: Node<SemesterHeaderData>[] = useMemo(() => {
     if (!planData) return []
-    return summarizeSemesters(planData, userSemesters).map((s) => ({
-      id: `semester-header-${s.semestre}`,
+    return groupBySemester(planData, userState).map(({ semestre, courses, creditos }) => ({
+      id: `semester-header-${semestre}`,
       type: 'semesterHeader',
-      position: { x: columnX(s.semestre), y: SEMESTER_HEADER_Y },
-      data: { ...s },
+      position: { x: columnX(semestre), y: SEMESTER_HEADER_Y },
+      data: { semestre, materias: courses.length, creditos },
       selectable: false,
       draggable: false,
       connectable: false,
       focusable: false,
     }))
-  }, [planData, userSemesters])
+  }, [planData, userState])
 
   const rawEdges: Edge[] = useMemo(() => {
     if (!planData) return []
@@ -244,12 +256,55 @@ export default function FlowCanvas() {
     (event: React.MouseEvent, node: Node) => {
       if (node.type !== 'courseNode') return
       if (event.target instanceof Element && event.target.closest('button')) return
+      if (onCourseSelect) {
+        onCourseSelect(node.id)
+        return
+      }
       clearTooltip()
       const next = pinnedRef.current === node.id ? null : node.id
       setPinnedId(next)
       if (next) trackEvent('/plan/pin-course', next)
     },
-    [clearTooltip],
+    [clearTooltip, onCourseSelect],
+  )
+
+  // El tooltip se mide ya renderizado (su alto depende del contenido) y se coloca antes de
+  // pintar, para que no se salga de la ventana.
+  useLayoutEffect(() => {
+    const el = tooltipRef.current
+    if (!el || !tooltip) return
+    const { left, top } = tooltipPosition(
+      tooltip,
+      { width: el.offsetWidth, height: el.offsetHeight },
+      { width: window.innerWidth, height: window.innerHeight },
+    )
+    el.style.left = `${left}px`
+    el.style.top = `${top}px`
+  }, [tooltip])
+
+  const handleInit = useCallback(
+    (instance: ReactFlowInstance) => {
+      flowRef.current = instance
+      // Móvil: enfoca 2 semestres desde el primer pendiente (≈ 0.7 de zoom a 375 px).
+      if (!onCourseSelect || !planData) return
+      const first = firstPendingSemester(groupBySemester(planData, userState), userState)
+      if (first === null) return
+      const focus = layoutedNodes.filter((n) => {
+        const sem = userSemesters[n.id]
+        return sem === first || sem === first + 1
+      })
+      if (focus.length === 0) return
+      // Se ajusta por ANCHO (no por alto, como fitView): con 8 filas por semestre, ajustar el
+      // alto dejaba el zoom en ~0.5 y el texto ilegible. Se alinea arriba a la izquierda (con el
+      // encabezado del semestre a la vista) y se baja con scroll vertical.
+      const PAD = 12
+      const minX = Math.min(...focus.map((n) => n.position.x))
+      const maxX = Math.max(...focus.map((n) => n.position.x)) + NODE_WIDTH
+      const width = wrapperRef.current?.clientWidth ?? window.innerWidth
+      const zoom = Math.min(1, Math.max(0.3, (width - 2 * PAD) / (maxX - minX)))
+      instance.setViewport({ x: PAD - minX * zoom, y: PAD - SEMESTER_HEADER_Y * zoom, zoom })
+    },
+    [onCourseSelect, planData, userState, layoutedNodes, userSemesters],
   )
 
   // Clic en una materia del recuadro: se fija esa y el plan se centra en ella.
@@ -303,14 +358,12 @@ export default function FlowCanvas() {
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onNodeMouseEnter={handleNodeMouseEnter}
-        onNodeMouseLeave={handleNodeMouseLeave}
+        onNodeMouseEnter={onCourseSelect ? undefined : handleNodeMouseEnter}
+        onNodeMouseLeave={onCourseSelect ? undefined : handleNodeMouseLeave}
         onNodeClick={handleNodeClick}
         onPaneClick={() => setPinnedId(null)}
-        onInit={(instance) => {
-          flowRef.current = instance
-        }}
-        fitView
+        onInit={handleInit}
+        fitView={!onCourseSelect}
         fitViewOptions={{ padding: 0.15 }}
         minZoom={MIN_ZOOM}
         maxZoom={MAX_ZOOM}
@@ -319,7 +372,7 @@ export default function FlowCanvas() {
         <Background color="#DDD8D3" gap={24} size={1} />
         <Controls />
         {pinnedCourse && (
-          <Panel position="top-right" className="course-panel">
+          <Panel position="top-right">
             <CoursePanel
               course={pinnedCourse}
               planData={planData}
@@ -335,23 +388,19 @@ export default function FlowCanvas() {
       {tooltip && !pinnedId && (() => {
         const course = planData[tooltip.courseId]
         if (!course) return null
-        const prereqs = course.prerreqs.map((id) => ({
-          id,
-          nombre: planData[id]?.nombre ?? id,
-          aprobada: userState[id]?.aprobada ?? false,
-        }))
-        const coreqs = course.coreqGroup.map((id) => planData[id]?.nombre ?? id)
-        const blocked = Object.values(planData)
-          .filter((c) => c.prerreqs.includes(tooltip.courseId))
-          .map((c) => c.nombre)
+        const { prereqs, coreqs: coreqList, unlocks } = courseRelations(tooltip.courseId, planData, userState)
+        const coreqs = coreqList.map((c) => c.nombre)
+        const blocked = unlocks.map((c) => c.nombre)
         return (
           <div
+            ref={tooltipRef}
             style={{
               position: 'fixed',
-              left: tooltip.x + 14,
-              top: tooltip.y + 14,
               zIndex: 1000,
-              maxWidth: 280,
+              width: 'max-content',
+              maxWidth: 'min(280px, calc(100vw - 16px))',
+              maxHeight: 'calc(100vh - 16px)',
+              overflow: 'hidden',
               background: '#1A0F0A',
               color: '#F5F5DC',
               borderRadius: 8,
@@ -369,8 +418,8 @@ export default function FlowCanvas() {
                   Prerrequisitos
                 </div>
                 {prereqs.map((p) => (
-                  <div key={p.id} style={{ color: p.aprobada ? '#22C55E' : '#FCA5A5', marginBottom: 3 }}>
-                    {p.aprobada ? '✓' : '✗'} {p.nombre}
+                  <div key={p.id} style={{ color: p.aprobada ? '#22C55E' : p.llevando ? '#A5ABF0' : '#FCA5A5', marginBottom: 3 }}>
+                    {p.aprobada ? '✓' : p.llevando ? '◐' : '✗'} {p.nombre}
                   </div>
                 ))}
               </>

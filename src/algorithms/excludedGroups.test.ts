@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { countExcluded, withoutExcluded } from './excludedGroups'
-import { reconcileExcluded } from './provisionalCrn'
 import { autoAssignSchedule } from './scheduleAssign'
 import type { ScheduleData, ScheduleGroup } from '../types/schedule'
 
@@ -35,10 +34,5 @@ describe('grupos que el alumno no quiere', () => {
 
   it('cuenta solo grupos que existen, de las materias del horario', () => {
     expect(countExcluded(data, { A: ['1', '99'], B: ['3'] }, ['A'])).toBe(1)
-  })
-
-  it('al llegar los CRN reales, lo quitado sigue quitado', () => {
-    const oficial = { A: [group('A', '7001', '001', '09:00-10:30'), group('A', '7002', '002', '11:00-12:30')] }
-    expect(reconcileExcluded({ A: ['SIN-CRN-001', 'SIN-CRN-009'] }, oficial)).toEqual({ A: ['7001'] })
   })
 })

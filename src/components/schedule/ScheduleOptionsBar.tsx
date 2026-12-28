@@ -1,4 +1,4 @@
-import { useScheduleStore } from '../../store/scheduleStore'
+import { nextOpcionName, useScheduleStore } from '../../store/scheduleStore'
 import Popover, { MenuItem } from '../ui/Popover'
 import { btnIcon } from '../ui/styles'
 
@@ -8,7 +8,7 @@ interface Props {
 }
 
 /**
- * Pestañas de "horarios guardados" del periodo (Opción A, B...) + menú "⋯" con
+ * Pestañas de "horarios guardados" del periodo (Opción 1, 2...) + menú "⋯" con
  * renombrar / duplicar / eliminar / rehacer / limpiar.
  */
 export default function ScheduleOptionsBar({ onRebuildFromScratch }: Props) {
@@ -46,7 +46,7 @@ export default function ScheduleOptionsBar({ onRebuildFromScratch }: Props) {
         })}
         <button
           onClick={() => {
-            const name = window.prompt('Nombre para el nuevo horario:', `Opción ${schedules.length + 1}`)
+            const name = window.prompt('Nombre para el nuevo horario:', nextOpcionName(schedules))
             if (name !== null) createSchedule(name)
           }}
           className="px-2.5 py-1.5 rounded-lg text-[13px] text-muted hover:text-ink whitespace-nowrap"
@@ -111,7 +111,7 @@ export default function ScheduleOptionsBar({ onRebuildFromScratch }: Props) {
                 close()
                 if (
                   window.confirm(
-                    '¿Limpiar todo el horario de este periodo? Se perderán todos los horarios guardados y las materias agregadas por búsqueda.',
+                    '¿Limpiar las opciones de este periodo? Se perderán todas tus opciones guardadas, las materias agregadas por búsqueda y los grupos que quitaste. «Este semestre» no se toca.',
                   )
                 ) {
                   clearPeriodoSchedule()

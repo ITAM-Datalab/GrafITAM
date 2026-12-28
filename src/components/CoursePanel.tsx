@@ -23,13 +23,18 @@ export default function CoursePanel({ course, planData, userState, dependents, o
   const state = userState[course.id]
   const semestre = state?.semestrePlaneado ?? course.semestre
   const missing = course.prerreqs.filter((id) => !userState[id]?.aprobada)
+  const missingNow = missing.filter((id) => !userState[id]?.llevando)
 
   const status = state?.aprobada
     ? { label: 'Aprobada', className: 'bg-itam-core text-white' }
+    : state?.llevando
+      ? { label: 'Llevando', className: 'bg-llevando text-white' }
     : state?.planeada
       ? { label: 'Planeada', className: 'bg-alert-rust text-white' }
       : missing.length === 0
         ? { label: 'Ya la puedes cursar', className: 'bg-success/15 text-success' }
+        : missingNow.length === 0
+          ? { label: 'La puedes cursar si pasas lo que llevas', className: 'bg-llevando/10 text-llevando' }
         : {
             label: missing.length === 1 ? 'Te falta 1 prerrequisito' : `Te faltan ${missing.length} prerrequisitos`,
             className: 'bg-surface-card text-body',
@@ -37,7 +42,7 @@ export default function CoursePanel({ course, planData, userState, dependents, o
 
   return (
     <div
-      className={`${popover} w-full md:w-[320px] max-h-[42vh] md:max-h-[min(70vh,560px)] overflow-y-auto p-4`}
+      className={`${popover} w-[320px] max-h-[min(70vh,560px)] overflow-y-auto p-4`}
       role="dialog"
       aria-label={`Relaciones de ${course.nombre}`}
     >
@@ -98,9 +103,7 @@ export default function CoursePanel({ course, planData, userState, dependents, o
       </Section>
 
       <p className="mt-4 text-[12px] text-muted leading-snug">
-        Su cadena completa queda resaltada en el plan.{' '}
-        <span className="md:hidden">Toca el fondo o la ✕ para quitarla.</span>
-        <span className="hidden md:inline">Haz clic en el fondo o presiona Esc para quitarla.</span>
+        Su cadena completa queda resaltada en el plan. Haz clic en el fondo o presiona Esc para quitarla.
       </p>
     </div>
   )
@@ -132,6 +135,7 @@ function CourseLink({
 }) {
   const course = planData[id]
   const approved = userState[id]?.aprobada ?? false
+  const llevando = userState[id]?.llevando ?? false
   const semestre = userState[id]?.semestrePlaneado ?? course?.semestre
   return (
     <li>
@@ -140,8 +144,11 @@ function CourseLink({
         onClick={() => onSelect(id)}
         className="w-full flex items-start gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
       >
-        <span className={approved ? 'text-itam-core font-semibold' : 'text-muted-soft'} aria-label={approved ? 'Aprobada' : 'Pendiente'}>
-          {approved ? '✓' : '○'}
+        <span
+          className={approved ? 'text-itam-core font-semibold' : llevando ? 'text-llevando font-semibold' : 'text-muted-soft'}
+          aria-label={approved ? 'Aprobada' : llevando ? 'Llevando' : 'Pendiente'}
+        >
+          {approved ? '✓' : llevando ? '◐' : '○'}
         </span>
         <span className="flex-1 min-w-0">
           <span className="block text-[13px] text-ink leading-snug">{course?.nombre ?? id}</span>

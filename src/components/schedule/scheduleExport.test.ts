@@ -116,17 +116,48 @@ describe('downloadScheduleWorkbook', () => {
     expect(sheetB.getCell(6, 3)?.value ?? null).toBeNull() // ACT-11300 no está en esta opción
   })
 
-  it('en un periodo sin CRN anota el grupo, nunca el identificador interno', async () => {
-    const crn = 'SIN-CRN-002'
-    const data: ScheduleData = { 'MAT-14100': [makeGroup({ crn, grupo: '002', profesor: '', salon: '' })] }
-    const schedules: SavedSchedule[] = [{ id: 'a', name: 'Opción A', selectedGroups: { 'MAT-14100': crn } }]
-    await downloadScheduleWorkbook(schedules, data, { 'MAT-14100': 'Cálculo I' }, ['MAT-14100'], 'periodo')
+  it('dibuja todas las filas de un mismo CRN (ej. teoría + laboratorio)', async () => {
+    const groupsByCourse: ScheduleData = {
+      'SDI-13760': [
+        makeGroup({
+          courseId: 'SDI-13760',
+          crn: '2753',
+          nombre: 'REDES DE COMPUTADORAS',
+          horario: '10:00-12:00',
+          dias: 'LU MI',
+          salon: 'RH211',
+        }),
+        makeGroup({
+          courseId: 'SDI-13760',
+          crn: '2753',
+          nombre: 'REDES DE COMPUTADORAS',
+          horario: '07:00-09:00',
+          dias: 'JU',
+          salon: 'RHLREDE',
+        }),
+      ],
+    }
+    const courseNames = { 'SDI-13760': 'Redes de Computadoras' }
+    const orderedCourseIds = ['SDI-13760']
+    const schedules: SavedSchedule[] = [
+      { id: 'a', name: 'Opción A', selectedGroups: { 'SDI-13760': '2753' } },
+    ]
+
+    await downloadScheduleWorkbook(schedules, groupsByCourse, courseNames, orderedCourseIds, 'otono_2026')
+
+    const buffer = capturedParts![0] as ArrayBuffer
     const workbook = new ExcelJS.Workbook()
-    await workbook.xlsx.load(capturedParts![0] as ArrayBuffer)
+    await workbook.xlsx.load(buffer)
     const sheet = workbook.getWorksheet('Opción A')!
-    expect(sheet.getCell(1, 10).value).toBe('Grupo (sin CRN)')
-    expect(sheet.getCell(2, 10).value).toBe('002')
-    expect(sheet.getCell(6, 2).value).toBe('MAT-14100 Cálculo I')
+
+    // Teoría 10:00-12:00 LU MI -> filas 8-11, columnas B (LU) y D (MI)
+    expect(sheet.model.merges.find((m) => m.startsWith('B8:'))).toBe('B8:B11')
+    expect(sheet.model.merges.find((m) => m.startsWith('D8:'))).toBe('D8:D11')
+    expect(String(sheet.getCell(8, 2).value)).toContain('RH211')
+
+    // Laboratorio 07:00-09:00 JU (mismo CRN) -> filas 2-5, columna E
+    expect(sheet.model.merges.find((m) => m.startsWith('E2:'))).toBe('E2:E5')
+    expect(String(sheet.getCell(2, 5).value)).toContain('RHLREDE')
   })
 
   it('evita nombres de hoja duplicados si dos horarios comparten nombre', async () => {

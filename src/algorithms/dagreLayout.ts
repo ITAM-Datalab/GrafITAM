@@ -1,5 +1,4 @@
 import type { Node } from '@xyflow/react'
-import type { PlanData } from '../types/curriculum'
 
 export const NODE_WIDTH = 188
 export const NODE_HEIGHT = 112
@@ -12,29 +11,6 @@ export const SEMESTER_HEADER_Y = -120
 /** Coordenada x de la columna de un semestre (misma fórmula que usa `computeGridLayout`). */
 export function columnX(semestre: number): number {
   return (semestre - 1) * (NODE_WIDTH + COLUMN_GAP)
-}
-
-export interface SemesterSummary {
-  semestre: number
-  materias: number
-  creditos: number
-}
-
-/**
- * Materias y créditos de cada columna del grafo, ordenado por semestre. Usa el semestre en el
- * que se dibuja cada materia (`userSemesters`, el mismo que recibe `computeGridLayout`), así
- * que el encabezado siempre cuenta lo que se ve debajo de él. Incluye optativas y slots de área.
- */
-export function summarizeSemesters(planData: PlanData, userSemesters: Record<string, number>): SemesterSummary[] {
-  const bySem = new Map<number, SemesterSummary>()
-  for (const course of Object.values(planData)) {
-    const semestre = userSemesters[course.id] ?? course.semestre
-    const entry = bySem.get(semestre) ?? { semestre, materias: 0, creditos: 0 }
-    entry.materias += 1
-    entry.creditos += course.creditos
-    bySem.set(semestre, entry)
-  }
-  return [...bySem.values()].sort((a, b) => a.semestre - b.semestre)
 }
 
 export function computeGridLayout(

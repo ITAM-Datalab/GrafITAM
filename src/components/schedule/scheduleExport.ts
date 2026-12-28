@@ -1,7 +1,6 @@
 import ExcelJS from 'exceljs'
 import type { SavedSchedule, ScheduleData } from '../../types/schedule'
 import { parseDias, parseHorario, groupSessions } from '../../algorithms/scheduleOverlap'
-import { isProvisionalCrn } from '../../algorithms/provisionalCrn'
 import { getCourseColor } from './coursePalette'
 
 const DIAS = ['LU', 'MA', 'MI', 'JU', 'VI', 'SA']
@@ -48,6 +47,7 @@ function buildScheduleSheet(
   groupsByCourse: ScheduleData,
   courseNames: Record<string, string>,
   orderedCourseIds: string[],
+  sinCrn: boolean,
 ) {
   sheet.getColumn(1).width = 16
   for (let i = 0; i < DIAS.length; i++) {
@@ -113,10 +113,8 @@ function buildScheduleSheet(
   }
 
   // Tabla lateral "Materia | CRNs | 2da Opción" (2da Opción se deja vacía, para llenar a mano).
-  // Si el periodo es provisional todavía no hay CRN: se anota el grupo.
   const tableCol = GRID_FIRST_COL + DIAS.length + 1
-  const sinCrn = selected.some(([, crn]) => isProvisionalCrn(crn))
-  ;['Materia', sinCrn ? 'Grupo (sin CRN)' : 'CRNs', '2da Opción'].forEach((label, i) => {
+  ;['Materia', sinCrn ? 'Grupo' : 'CRNs', '2da Opción'].forEach((label, i) => {
     const cell = sheet.getCell(HEADER_ROW, tableCol + i)
     cell.value = label
     cell.font = { bold: true }
@@ -124,15 +122,13 @@ function buildScheduleSheet(
     cell.fill = HEADER_FILL
   })
   sheet.getColumn(tableCol).width = 22
-  sheet.getColumn(tableCol + 1).width = sinCrn ? 18 : 12
+  sheet.getColumn(tableCol + 1).width = 12
   sheet.getColumn(tableCol + 2).width = 14
 
   selected.forEach(([courseId, crn], i) => {
     const row = FIRST_TIME_ROW + i
     sheet.getCell(row, tableCol).value = courseId
-    sheet.getCell(row, tableCol + 1).value = isProvisionalCrn(crn)
-      ? (groupsByCourse[courseId]?.find((g) => g.crn === crn)?.grupo ?? '')
-      : crn
+    sheet.getCell(row, tableCol + 1).value = crn
   })
 }
 
@@ -142,6 +138,7 @@ export async function downloadScheduleWorkbook(
   courseNames: Record<string, string>,
   orderedCourseIds: string[],
   fileNameBase: string,
+  sinCrn = false,
 ): Promise<void> {
   const workbook = new ExcelJS.Workbook()
   const usedNames = new Set<string>()
@@ -156,7 +153,7 @@ export async function downloadScheduleWorkbook(
     usedNames.add(name)
 
     const sheet = workbook.addWorksheet(name)
-    buildScheduleSheet(sheet, schedule, groupsByCourse, courseNames, orderedCourseIds)
+    buildScheduleSheet(sheet, schedule, groupsByCourse, courseNames, orderedCourseIds, sinCrn)
   }
 
   const buffer = await workbook.xlsx.writeBuffer()

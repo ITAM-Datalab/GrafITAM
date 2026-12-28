@@ -39,6 +39,7 @@ export default function ResumeNotice({ onStartOver }: Props) {
   const states = Object.values(userState)
   const aprobadas = states.filter((u) => u.aprobada).length
   const planeadas = states.filter((u) => u.planeada).length
+  const llevando = states.filter((u) => u.llevando).length
 
   const schedules = selectedPeriodo ? (schedulesByPeriodo[selectedPeriodo] ?? []) : []
   const activeSchedule = schedules.find((s) => s.id === activeScheduleIdByPeriodo[selectedPeriodo ?? ''])
@@ -59,10 +60,10 @@ export default function ResumeNotice({ onStartOver }: Props) {
       <strong className="font-medium text-ink">Plan:</strong> {programNames[meta.program] ?? meta.program}
       {meta.area ? ` · Área: ${areaDisplayName(meta.area)}` : ''} ({meta.program}-{meta.letter})
     </>,
-    aprobadas + planeadas > 0 ? (
+    aprobadas + llevando + planeadas > 0 ? (
       <>
-        <strong className="font-medium text-ink">Materias:</strong> {plural(aprobadas, 'aprobada', 'aprobadas')} y{' '}
-        {plural(planeadas, 'planeada', 'planeadas')}
+        <strong className="font-medium text-ink">Materias:</strong> {plural(aprobadas, 'aprobada', 'aprobadas')}
+        {llevando > 0 && `, ${llevando} llevando`} y {plural(planeadas, 'planeada', 'planeadas')}
       </>
     ) : (
       <>
@@ -113,7 +114,7 @@ export default function ResumeNotice({ onStartOver }: Props) {
     <div
       role="status"
       aria-live="polite"
-      className="fixed z-50 inset-x-3 bottom-3 md:inset-x-auto md:right-6 md:bottom-6 md:w-[400px] rounded-xl bg-canvas border border-hairline shadow-[0_12px_32px_rgba(20,20,19,0.16)] p-4"
+      className="fixed z-40 inset-x-3 bottom-[calc(68px+env(safe-area-inset-bottom))] md:inset-x-auto md:right-6 md:bottom-6 md:w-[400px] rounded-xl bg-canvas border border-hairline shadow-[0_12px_32px_rgba(20,20,19,0.16)] p-4"
     >
       <div className="flex items-start gap-3">
         <span

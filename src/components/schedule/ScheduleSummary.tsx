@@ -1,33 +1,38 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ScheduleGroup, SelectedGroups } from '../../types/schedule'
 import type { PlanData } from '../../types/curriculum'
-import { isProvisionalCrn } from '../../algorithms/provisionalCrn'
 import { getCourseColor } from './coursePalette'
 import { weeklyMinutes } from './format'
 import { btnSecondarySm } from '../ui/styles'
 
 interface Props {
   trackedCourseIds: string[]
+  /** Materias que sí tienen grupos este periodo (el mismo total que la barra lateral). */
+  total: number
   selectedGroups: SelectedGroups
   selectedGroupObjects: ScheduleGroup[]
   planData: PlanData | null
   courseNames: Record<string, string>
-  /** El periodo no trae CRN: se listan y copian clave y grupo ("MAT-14100-001"). */
-  provisional: boolean
+  /** El periodo no publica CRN: se listan y copian clave y grupo ("MAT-14100-001"). */
+  sinCrn: boolean
   downloading: boolean
   onDownload: () => void
+  /** "Llevar este horario" (solo en Planear horario); null si no hay grupos que copiar. */
+  onLlevar?: (() => void) | null
 }
 
 /** Barra inferior: totales del horario, CRNs (o grupos, si aún no hay CRN) y exportación. */
 export default function ScheduleSummary({
   trackedCourseIds,
+  total,
   selectedGroups,
   selectedGroupObjects,
   planData,
   courseNames,
-  provisional,
+  sinCrn,
   downloading,
   onDownload,
+  onLlevar,
 }: Props) {
   const [copied, setCopied] = useState(false)
 
@@ -44,20 +49,20 @@ export default function ScheduleSummary({
         .map((id) => {
           const crn = selectedGroups[id]
           const grupo = selectedGroupObjects.find((g) => g.courseId === id)?.grupo
-          return { id, code: isProvisionalCrn(crn) ? `${id}-${grupo ?? '?'}` : crn }
+          return { id, code: sinCrn ? `${id}-${grupo ?? '?'}` : crn }
         }),
-    [trackedCourseIds, selectedGroups, selectedGroupObjects],
+    [trackedCourseIds, selectedGroups, selectedGroupObjects, sinCrn],
   )
 
   const { credits, creditsUnknown } = useMemo(() => {
-    let total = 0
+    let sum = 0
     let unknown = 0
     for (const { id } of chosen) {
       const c = planData?.[id]?.creditos
-      if (typeof c === 'number') total += c
+      if (typeof c === 'number') sum += c
       else unknown += 1
     }
-    return { credits: total, creditsUnknown: unknown }
+    return { credits: sum, creditsUnknown: unknown }
   }, [chosen, planData])
 
   const hours = useMemo(() => {
@@ -71,7 +76,7 @@ export default function ScheduleSummary({
       await navigator.clipboard.writeText(text)
       setCopied(true)
     } catch {
-      window.prompt(provisional ? 'Copia tus grupos:' : 'Copia tus CRNs:', text)
+      window.prompt(sinCrn ? 'Copia tus grupos:' : 'Copia tus CRNs:', text)
     }
   }
 
@@ -82,7 +87,7 @@ export default function ScheduleSummary({
           <dt className="text-[11px] uppercase tracking-[0.12em] text-muted">Materias</dt>
           <dd className="font-serif text-xl md:text-2xl leading-none text-ink mt-1">
             {chosen.length}
-            <span className="text-base text-muted"> / {trackedCourseIds.length}</span>
+            <span className="text-base text-muted"> / {total}</span>
           </dd>
         </div>
         <div title={creditsUnknown > 0 ? `${creditsUnknown} materia(s) agregadas por búsqueda no traen créditos` : undefined}>
@@ -100,7 +105,7 @@ export default function ScheduleSummary({
 
       <div className="flex-1 min-w-[200px]">
         <div className="text-[11px] uppercase tracking-[0.12em] text-muted mb-1.5">
-          {provisional ? 'Tus grupos · CRN por confirmar' : 'CRNs para inscribirte'}
+          {sinCrn ? 'Tus grupos · CRN por publicar' : 'CRNs para inscribirte'}
         </div>
         {chosen.length === 0 ? (
           <p className="text-[13px] text-muted">Aún no eliges grupos.</p>
@@ -124,9 +129,19 @@ export default function ScheduleSummary({
         )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {onLlevar !== undefined && (
+          <button
+            onClick={() => onLlevar?.()}
+            disabled={!onLlevar}
+            title="Copia estos grupos a «Este semestre» y marca las materias como Llevando"
+            className={`${btnSecondarySm} !text-llevando !border-llevando/40`}
+          >
+            ◐ Llevar este horario
+          </button>
+        )}
         <button onClick={copyCodes} disabled={chosen.length === 0} className={btnSecondarySm}>
-          {copied ? '✓ ¡Copiados!' : provisional ? 'Copiar grupos' : 'Copiar CRNs'}
+          {copied ? '✓ ¡Copiados!' : sinCrn ? 'Copiar grupos' : 'Copiar CRNs'}
         </button>
         <button onClick={onDownload} disabled={downloading} className={btnSecondarySm}>
           {downloading ? 'Generando…' : 'Descargar Excel'}

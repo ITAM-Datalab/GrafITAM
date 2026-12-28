@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { useCurriculumStore } from '../store/curriculumStore'
+import { approveLlevandoMessage, computeCreditProgress } from '../algorithms/creditProgress'
 import Popover, { MenuItem } from './ui/Popover'
-import { btnIcon, btnPrimary } from './ui/styles'
+import { btnIcon, btnPrimary, btnSecondarySm } from './ui/styles'
 
 interface Props {
   onGoToSchedule: () => void
@@ -9,7 +10,7 @@ interface Props {
 
 /**
  * Barra de la pestaña "Plan de estudios": progreso de créditos, toggle
- * "Disponibles", menú con "Reiniciar" y el puente hacia "Planear horario".
+ * "Disponibles", "Aprobar las que llevo", menú con "Reiniciar" y el puente hacia "Planear horario".
  */
 export default function PlanToolbar({ onGoToSchedule }: Props) {
   const planData = useCurriculumStore((s) => s.planData)
@@ -18,20 +19,16 @@ export default function PlanToolbar({ onGoToSchedule }: Props) {
   const showAvailable = useCurriculumStore((s) => s.showAvailable)
   const toggleShowAvailable = useCurriculumStore((s) => s.toggleShowAvailable)
 
-  const { creditProgress, plannedCount } = useMemo(() => {
-    let total = 0
-    let approved = 0
-    let planned = 0
-    for (const [id, course] of Object.entries(planData ?? {})) {
-      total += course.creditos
-      if (userState[id]?.aprobada) approved += course.creditos
-      if (userState[id]?.planeada) planned += 1
-    }
-    const pct = total > 0 ? Math.round((approved / total) * 100) : 0
-    return { creditProgress: { total, approved, pct }, plannedCount: planned }
-  }, [planData, userState])
+  const approveLlevando = useCurriculumStore((s) => s.approveLlevando)
 
-  if (!planData) return null
+  const creditProgress = useMemo(
+    () => (planData ? computeCreditProgress(planData, userState) : null),
+    [planData, userState],
+  )
+
+  if (!planData || !creditProgress) return null
+
+  const plannedCount = Object.keys(planData).filter((id) => userState[id]?.planeada).length
 
   return (
     // relative z-20: backdrop-blur crea un stacking context propio; sin z-index, el canvas de
@@ -44,6 +41,9 @@ export default function PlanToolbar({ onGoToSchedule }: Props) {
         <span className="text-[13px] text-body whitespace-nowrap">
           <strong className="font-semibold text-ink">{creditProgress.approved}</strong> / {creditProgress.total}{' '}
           créditos aprobados · {creditProgress.pct}%
+          {creditProgress.materiasLlevando > 0 && (
+            <span className="text-llevando"> · +{creditProgress.llevando} llevando</span>
+          )}
         </span>
       </div>
 
@@ -65,10 +65,22 @@ export default function PlanToolbar({ onGoToSchedule }: Props) {
         Resaltar las que ya puedo cursar
       </button>
 
+      {creditProgress.materiasLlevando > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            if (window.confirm(approveLlevandoMessage(creditProgress.materiasLlevando))) approveLlevando()
+          }}
+          className={`${btnSecondarySm} !text-llevando !border-llevando/40`}
+        >
+          Aprobar las que llevo
+        </button>
+      )}
+
       <div className="flex items-center gap-2 ml-auto">
         {plannedCount === 0 ? (
           <span className="hidden sm:inline text-[13px] text-muted">
-            Marca con <strong className="font-medium text-ink">→ Planeada</strong> lo que llevarás este semestre
+            Marca con <strong className="font-medium text-ink">→ Planeada</strong> lo que quieres llevar
           </span>
         ) : (
           <button onClick={onGoToSchedule} className={`${btnPrimary} !h-9`}>
@@ -89,12 +101,12 @@ export default function PlanToolbar({ onGoToSchedule }: Props) {
               danger
               onClick={() => {
                 close()
-                if (window.confirm('¿Borrar todas tus materias aprobadas y planeadas de este plan? No se puede deshacer.')) {
+                if (window.confirm('¿Borrar todas tus materias aprobadas, llevando y planeadas de este plan? No se puede deshacer.')) {
                   resetPlan()
                 }
               }}
             >
-              Reiniciar plan (borrar aprobadas y planeadas)
+              Reiniciar plan (borrar todas tus marcas)
             </MenuItem>
           )}
         </Popover>

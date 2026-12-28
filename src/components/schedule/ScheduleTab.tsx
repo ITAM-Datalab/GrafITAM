@@ -3,6 +3,8 @@ import { useCurriculumStore } from '../../store/curriculumStore'
 import { useScheduleStore } from '../../store/scheduleStore'
 import { horarioPeriodos } from '../../data/horariosLoader'
 import { countExcluded } from '../../algorithms/excludedGroups'
+import { trackedCourseIds } from '../../algorithms/trackedCourses'
+import { computeEnrollment } from '../../algorithms/enrollment'
 import { clashingCourses } from '../../algorithms/scheduleAssign'
 import { getCourseColor } from './coursePalette'
 import type { ScheduleGroup, SelectedGroups } from '../../types/schedule'
@@ -13,36 +15,40 @@ import ScheduleOptionsBar from './ScheduleOptionsBar'
 import ScheduleSummary from './ScheduleSummary'
 import MateriaSearchBar from './MateriaSearchBar'
 import CourseGroupCard from './CourseGroupCard'
+import ScheduleChangesBanner from './ScheduleChangesBanner'
+import FinalExams from './FinalExams'
 import { formatPeriodoLabel, formatScrapedDate, toTitleCase } from './format'
 import { btnPrimary, btnSecondary, select } from '../ui/styles'
 
 interface Props {
+  /** 'llevando' = pestaña "Este semestre"; 'opciones' = "Planear horario". Cada una con su propio periodo. */
+  mode: 'llevando' | 'opciones'
   onGoToPlan: () => void
+  onGoToSemestre: () => void
 }
 
 interface Toast {
   message: string
+  /** Selección anterior, para "Deshacer". */
   previous: SelectedGroups | null
+  action?: { label: string; onClick: () => void }
 }
 
-export default function ScheduleTab({ onGoToPlan }: Props) {
+export default function ScheduleTab({ mode, onGoToPlan, onGoToSemestre }: Props) {
+  const isLlevando = mode === 'llevando'
   const planData = useCurriculumStore((s) => s.planData)
   const userState = useCurriculumStore((s) => s.userState)
+  const markLlevando = useCurriculumStore((s) => s.markLlevando)
 
-  const selectedPeriodo = useScheduleStore((s) => s.selectedPeriodo)
-  const groupsByCourse = useScheduleStore((s) => s.groupsByCourse)
-  const selectedGroups = useScheduleStore((s) => s.selectedGroups)
-  const schedulesByPeriodo = useScheduleStore((s) => s.schedulesByPeriodo)
-  const manualCourseIdsByPeriodo = useScheduleStore((s) => s.manualCourseIdsByPeriodo)
-  const setPeriodo = useScheduleStore((s) => s.setPeriodo)
-  const selectGroup = useScheduleStore((s) => s.selectGroup)
-  const clearGroup = useScheduleStore((s) => s.clearGroup)
-  const removeManualCourse = useScheduleStore((s) => s.removeManualCourse)
-  const autoAssign = useScheduleStore((s) => s.autoAssign)
-  const excludedGroupsByPeriodo = useScheduleStore((s) => s.excludedGroupsByPeriodo)
-  const setExcludedGroups = useScheduleStore((s) => s.setExcludedGroups)
-  const includeAllGroups = useScheduleStore((s) => s.includeAllGroups)
-  const restoreSelectedGroups = useScheduleStore((s) => s.restoreSelectedGroups)
+  const store = useScheduleStore()
+  const selectedPeriodo = isLlevando ? store.llevandoPeriodo : store.selectedPeriodo
+  const groupsByCourse = isLlevando ? store.llevandoGroupsByCourse : store.groupsByCourse
+  const selectedGroups = isLlevando ? store.llevandoSelectedGroups : store.selectedGroups
+  const setPeriodo = isLlevando ? store.setPeriodoLlevando : store.setPeriodo
+  const selectGroup = isLlevando ? store.selectLlevandoGroup : store.selectGroup
+  const clearGroup = isLlevando ? store.clearLlevandoGroup : store.clearGroup
+  const removeManualCourse = isLlevando ? store.removeLlevandoManual : store.removeManualCourse
+  const { autoAssign, setExcludedGroups, includeAllGroups, restoreSelectedGroups, copyToLlevando } = store
 
   const [downloading, setDownloading] = useState(false)
   const [preview, setPreview] = useState<ScheduleGroup[] | null>(null)
@@ -52,6 +58,8 @@ export default function ScheduleTab({ onGoToPlan }: Props) {
   // Por defecto, el mismo formato que la tira de materias oficial de ITACA.
   const [calendarView, setCalendarView] = useState<'tira' | 'calendario'>('tira')
   const [toast, setToast] = useState<Toast | null>(null)
+  // Profesor(es) con los que se encontró cada materia agregada por búsqueda (no persiste).
+  const [profesorPorMateria, setProfesorPorMateria] = useState<Record<string, string[]>>({})
 
   useEffect(() => {
     if (!toast) return
@@ -59,29 +67,62 @@ export default function ScheduleTab({ onGoToPlan }: Props) {
     return () => clearTimeout(t)
   }, [toast])
 
-  const plannedCourseIds = useMemo(() => {
-    if (!planData) return []
-    return Object.keys(planData).filter((id) => userState[id]?.planeada)
-  }, [planData, userState])
+  // Las Opciones guardadas del periodo (Este semestre es un solo horario, sin Opciones).
+  const schedules = useMemo(
+    () => (isLlevando || !selectedPeriodo ? [] : (store.schedulesByPeriodo[selectedPeriodo] ?? [])),
+    [isLlevando, selectedPeriodo, store.schedulesByPeriodo],
+  )
+  const activeSchedule = schedules.find((s) => s.id === store.activeScheduleIdByPeriodo[selectedPeriodo ?? ''])
 
+  const planeadas = useMemo(
+    () => (planData ? Object.keys(planData).filter((id) => userState[id]?.planeada) : []),
+    [planData, userState],
+  )
+  const llevando = useMemo(
+    () => (planData ? Object.keys(planData).filter((id) => userState[id]?.llevando) : []),
+    [planData, userState],
+  )
   const manualCourseIds = useMemo(
-    () => (selectedPeriodo ? (manualCourseIdsByPeriodo[selectedPeriodo] ?? []) : []),
-    [selectedPeriodo, manualCourseIdsByPeriodo],
+    () =>
+      isLlevando
+        ? store.llevandoManualIds
+        : selectedPeriodo
+          ? (store.manualCourseIdsByPeriodo[selectedPeriodo] ?? [])
+          : [],
+    [isLlevando, selectedPeriodo, store.llevandoManualIds, store.manualCourseIdsByPeriodo],
   )
 
   const allTrackedCourseIds = useMemo(
-    () => [...plannedCourseIds, ...manualCourseIds],
-    [plannedCourseIds, manualCourseIds],
+    () =>
+      trackedCourseIds({
+        kind: isLlevando ? 'llevando' : 'opcion',
+        planeadas,
+        llevando,
+        manual: manualCourseIds,
+        selectedGroups,
+      }),
+    [isLlevando, planeadas, llevando, manualCourseIds, selectedGroups],
+  )
+
+  // Un solo orden de colores y nombres para todas las hojas del Excel.
+  const exportCourseIds = useMemo(
+    () =>
+      isLlevando
+        ? allTrackedCourseIds
+        : Array.from(
+            new Set([...planeadas, ...manualCourseIds, ...schedules.flatMap((s) => Object.keys(s.selectedGroups))]),
+          ),
+    [isLlevando, allTrackedCourseIds, planeadas, manualCourseIds, schedules],
   )
 
   const courseNames = useMemo(() => {
     const names: Record<string, string> = {}
-    for (const id of allTrackedCourseIds) {
+    for (const id of [...allTrackedCourseIds, ...exportCourseIds]) {
       const itacaName = groupsByCourse[id]?.[0]?.nombre
       names[id] = planData?.[id]?.nombre ?? (itacaName ? toTitleCase(itacaName) : id)
     }
     return names
-  }, [planData, allTrackedCourseIds, groupsByCourse])
+  }, [planData, allTrackedCourseIds, exportCourseIds, groupsByCourse])
 
   const selectedGroupObjects: ScheduleGroup[] = useMemo(() => {
     // Un CRN puede traer varias filas (teoría + laboratorio) -- incluirlas todas.
@@ -95,7 +136,7 @@ export default function ScheduleTab({ onGoToPlan }: Props) {
     [allTrackedCourseIds, groupsByCourse],
   )
 
-  const excludedGroups = (selectedPeriodo && excludedGroupsByPeriodo[selectedPeriodo]) || {}
+  const excludedGroups = (!isLlevando && selectedPeriodo && store.excludedGroupsByPeriodo[selectedPeriodo]) || {}
   const excludedCount = countExcluded(groupsByCourse, excludedGroups, allTrackedCourseIds)
 
   const coursesWithGroups = allTrackedCourseIds.filter((id) => (groupsByCourse[id]?.length ?? 0) > 0)
@@ -109,20 +150,79 @@ export default function ScheduleTab({ onGoToPlan }: Props) {
   )
 
   const periodo = horarioPeriodos.find((p) => p.slug === selectedPeriodo)
+  const sinCrn = periodo?.sinCrn ?? false
+
+  // Lo que revisa el aviso de cambios: Este semestre, o todas las Opciones del periodo.
+  const selections = useMemo(
+    () => (isLlevando ? Object.entries(selectedGroups) : schedules.flatMap((s) => Object.entries(s.selectedGroups))),
+    [isLlevando, selectedGroups, schedules],
+  )
+
+  // "Llevar este horario": si Este semestre está en otro periodo, se reemplaza por completo.
+  const samePeriodo = store.llevandoPeriodo === store.selectedPeriodo
+  const enrollment = useMemo(
+    () =>
+      !isLlevando && activeSchedule && planData
+        ? computeEnrollment(
+            activeSchedule.selectedGroups,
+            new Set(Object.keys(planData)),
+            store.groupsByCourse,
+            samePeriodo ? store.llevandoSelectedGroups : {},
+            samePeriodo ? store.llevandoManualIds : [],
+          )
+        : null,
+    [
+      isLlevando,
+      activeSchedule,
+      planData,
+      store.groupsByCourse,
+      samePeriodo,
+      store.llevandoSelectedGroups,
+      store.llevandoManualIds,
+    ],
+  )
+  const canLlevar = enrollment !== null && enrollment.planCourses.length + enrollment.manualCourses.length > 0
+
+  const handleLlevar = () => {
+    if (!activeSchedule || !enrollment || !planData) return
+    const n = enrollment.planCourses.length
+    const replaced = enrollment.replaced.map((id) => courseNames[id] ?? id).join(', ')
+    const message = [
+      `¿Llevar «${activeSchedule.name}»? Sus grupos se copian a «Este semestre» y ${
+        n === 1 ? '1 materia de tu plan se marca' : `${n} materias de tu plan se marcan`
+      } como Llevando.`,
+      samePeriodo
+        ? ''
+        : `«Este semestre» estaba en otro periodo: pasa a ${periodo ? formatPeriodoLabel(periodo.label) : 'este'} y sus grupos actuales se reemplazan.`,
+      replaced ? `Se reemplaza el grupo que ya tenías de: ${replaced}.` : '',
+      'La opción se queda como está.',
+    ]
+      .filter(Boolean)
+      .join(' ')
+    if (!window.confirm(message)) return
+    copyToLlevando(activeSchedule.id, Object.keys(planData))
+    markLlevando(enrollment.planCourses)
+    setToast({
+      message: `«${activeSchedule.name}» ya está en Este semestre.`,
+      previous: null,
+      action: { label: 'Verlo', onClick: onGoToSemestre },
+    })
+  }
 
   const handleDownload = async () => {
     if (!selectedPeriodo) return
-    const schedules = schedulesByPeriodo[selectedPeriodo] ?? []
-    if (schedules.length === 0) return
+    const toExport = isLlevando ? [{ id: 'llevando', name: 'Este semestre', selectedGroups }] : schedules
+    if (toExport.length === 0) return
     setDownloading(true)
     try {
       const { downloadScheduleWorkbook } = await import('./scheduleExport')
       await downloadScheduleWorkbook(
-        schedules,
+        toExport,
         groupsByCourse,
         courseNames,
-        allTrackedCourseIds,
+        exportCourseIds,
         selectedPeriodo,
+        sinCrn,
       )
     } finally {
       setDownloading(false)
@@ -225,33 +325,28 @@ export default function ScheduleTab({ onGoToPlan }: Props) {
                 </span>
               )}
               {periodo && (
-                <span className="text-[12px] text-muted text-right" title="Fecha en que se leyeron los grupos">
-                  {periodo.provisional ? 'Datos provisionales al' : 'Grupos del ITAM al'}{' '}
-                  {formatScrapedDate(periodo.scrapedAt)}
+                <span className="text-[12px] text-muted text-right" title="Fecha en que se leyeron los grupos del ITAM">
+                  Grupos del ITAM al {formatScrapedDate(periodo.scrapedAt)}
                 </span>
               )}
             </div>
 
-            {periodo?.provisional && (
-              <p className="rounded-lg bg-surface-card px-3 py-2.5 text-[12px] leading-snug text-body">
-                <strong className="font-semibold text-ink">Aún no son los datos oficiales.</strong> Vienen de{' '}
-                {periodo.fuente ? (
-                  <a
-                    href={periodo.fuente.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-primary-active underline underline-offset-2"
-                  >
-                    {periodo.fuente.nombre}
-                  </a>
-                ) : (
-                  'una fuente externa'
-                )}{' '}
-                y no traen CRN. Confirma grupos y horarios en el ITAM antes de inscribirte.
-              </p>
+            {selectedPeriodo && (
+              <ScheduleChangesBanner
+                periodo={selectedPeriodo}
+                selections={selections}
+                groupsByCourse={groupsByCourse}
+              />
             )}
 
-            <ScheduleOptionsBar onRebuildFromScratch={() => runAutoAssign(true)} />
+            {isLlevando ? (
+              <p className="text-[13px] text-body">
+                El horario del semestre que estás cursando, con las materias que marcaste como{' '}
+                <strong className="font-medium text-llevando">◐ Llevando</strong>.
+              </p>
+            ) : (
+              <ScheduleOptionsBar onRebuildFromScratch={() => runAutoAssign(true)} />
+            )}
 
             {coursesWithGroups.length > 0 && (
               <div>
@@ -277,33 +372,48 @@ export default function ScheduleTab({ onGoToPlan }: Props) {
               </div>
             )}
 
-            <button
-              onClick={() => runAutoAssign(false)}
-              disabled={coursesWithGroups.length === 0}
-              className={`${btnPrimary} w-full`}
-              title="Completa las materias que te faltan y arregla los choques, respetando los grupos que elegiste a mano"
-            >
-              {hasClashes ? '✦ Arreglar choques y completar' : '✦ Auto-completar mi horario'}
-            </button>
+            {!isLlevando && (
+              <>
+                <button
+                  onClick={() => runAutoAssign(false)}
+                  disabled={coursesWithGroups.length === 0}
+                  className={`${btnPrimary} w-full`}
+                  title="Completa las materias que te faltan y arregla los choques, respetando los grupos que elegiste a mano"
+                >
+                  {hasClashes ? '✦ Arreglar choques y completar' : '✦ Auto-completar mi horario'}
+                </button>
 
-            <AutoPrefsPanel
-              onGenerate={() => runAutoAssign(true)}
-              disabled={coursesWithGroups.length === 0}
-              excludedCount={excludedCount}
-              onIncludeAll={includeAllGroups}
+                <AutoPrefsPanel
+                  onGenerate={() => runAutoAssign(true)}
+                  disabled={coursesWithGroups.length === 0}
+                  excludedCount={excludedCount}
+                  onIncludeAll={includeAllGroups}
+                />
+              </>
+            )}
+
+            <MateriaSearchBar
+              trackedCourseIds={allTrackedCourseIds}
+              groupsByCourse={groupsByCourse}
+              onAdd={isLlevando ? store.addLlevandoManual : store.addManualCourse}
+              onAdded={(id, profesores) => {
+                if (profesores.length > 0) setProfesorPorMateria((prev) => ({ ...prev, [id]: profesores }))
+              }}
             />
-
-            <MateriaSearchBar trackedCourseIds={allTrackedCourseIds} />
           </div>
 
           {/* onMouseLeave: red de seguridad por si una fila se desmonta (tarjeta que se cierra al elegir) sin disparar su propio mouseleave. */}
           <div className="flex-1 p-3 md:p-4 space-y-2.5" onMouseLeave={() => setPreview(null)}>
             {allTrackedCourseIds.length === 0 ? (
               <div className="rounded-xl bg-canvas border border-dashed border-hairline p-5 text-center">
-                <p className="font-serif text-xl text-ink">Aún no eliges materias para este semestre</p>
+                <p className="font-serif text-xl text-ink">
+                  {isLlevando ? 'Aún no marcas lo que estás llevando' : 'Aún no eliges materias para tu horario'}
+                </p>
                 <p className="mt-2 text-[13px] text-muted">
-                  En tu plan de estudios, marca con <strong className="font-medium text-ink">→ Planeada</strong> las
-                  materias que vas a llevar. También puedes agregar optativas con el buscador de arriba.
+                  En tu plan de estudios, marca con{' '}
+                  <strong className="font-medium text-ink">{isLlevando ? '◐ Llevando' : '→ Planeada'}</strong> las
+                  materias que {isLlevando ? 'estás cursando' : 'vas a llevar'}. También puedes agregar optativas con el
+                  buscador de arriba.
                 </p>
                 <button onClick={onGoToPlan} className={`${btnSecondary} mt-4`}>
                   Ir a mi plan de estudios
@@ -313,6 +423,9 @@ export default function ScheduleTab({ onGoToPlan }: Props) {
               allTrackedCourseIds.map((courseId) => {
                 const course = planData[courseId]
                 const expanded = isExpanded(courseId)
+                const isManual = manualCourseIds.includes(courseId)
+                // En una Opción guardada puede haber materias que ya no están marcadas como Planeada.
+                const isLeftover = !isLlevando && !isManual && !planeadas.includes(courseId)
                 return (
                   <CourseGroupCard
                     key={courseId}
@@ -325,13 +438,25 @@ export default function ScheduleTab({ onGoToPlan }: Props) {
                     courseNames={courseNames}
                     coreqNames={(course?.coreqGroup ?? []).map((id) => planData[id]?.nombre ?? id)}
                     excludedCrns={excludedGroups[courseId] ?? []}
-                    onExcludedChange={(crns) => {
-                      setExcludedGroups(courseId, crns)
-                      setOpenOverride((prev) => ({ ...prev, [courseId]: true }))
-                      // "Deshacer" regresaría un grupo que se acaba de quitar.
-                      setToast(null)
-                    }}
-                    isManual={manualCourseIds.includes(courseId)}
+                    onExcludedChange={
+                      isLlevando
+                        ? undefined
+                        : (crns) => {
+                            setExcludedGroups(courseId, crns)
+                            setOpenOverride((prev) => ({ ...prev, [courseId]: true }))
+                            // "Deshacer" regresaría un grupo que se acaba de quitar.
+                            setToast(null)
+                          }
+                    }
+                    note={
+                      isManual
+                        ? 'Agregada por búsqueda'
+                        : isLeftover
+                          ? 'Ya no la tienes como Planeada, pero sigue en esta opción'
+                          : undefined
+                    }
+                    tusProfesores={profesorPorMateria[courseId] ?? []}
+                    sinCrn={sinCrn}
                     expanded={expanded}
                     onToggleExpand={() => setOpenOverride((prev) => ({ ...prev, [courseId]: !expanded }))}
                     onSelect={(crn) => {
@@ -340,7 +465,16 @@ export default function ScheduleTab({ onGoToPlan }: Props) {
                       setOpenOverride((prev) => ({ ...prev, [courseId]: false }))
                     }}
                     onClear={() => clearGroup(courseId)}
-                    onRemove={() => removeManualCourse(courseId)}
+                    onRemove={
+                      isManual
+                        ? () => {
+                            removeManualCourse(courseId)
+                            setProfesorPorMateria(({ [courseId]: _quitada, ...rest }) => rest)
+                          }
+                        : isLeftover
+                          ? () => clearGroup(courseId)
+                          : undefined
+                    }
                     onPreview={setPreview}
                   />
                 )
@@ -385,6 +519,7 @@ export default function ScheduleTab({ onGoToPlan }: Props) {
                 previewGroups={preview}
                 orderedCourseIds={allTrackedCourseIds}
                 courseNames={courseNames}
+                sinCrn={sinCrn}
                 onCellClick={focusCourse}
               />
             ) : (
@@ -394,19 +529,30 @@ export default function ScheduleTab({ onGoToPlan }: Props) {
                 rangeGroups={rangeGroups}
                 orderedCourseIds={allTrackedCourseIds}
                 courseNames={courseNames}
+                sinCrn={sinCrn}
                 onBlockClick={focusCourse}
+              />
+            )}
+            {selectedPeriodo && (
+              <FinalExams
+                periodo={selectedPeriodo}
+                selectedGroups={selectedGroups}
+                groupsByCourse={groupsByCourse}
+                courseNames={courseNames}
               />
             )}
           </div>
           <ScheduleSummary
             trackedCourseIds={allTrackedCourseIds}
+            total={coursesWithGroups.length}
             selectedGroups={selectedGroups}
             selectedGroupObjects={selectedGroupObjects}
             planData={planData}
             courseNames={courseNames}
-            provisional={periodo?.provisional ?? false}
+            sinCrn={sinCrn}
             downloading={downloading}
             onDownload={handleDownload}
+            onLlevar={isLlevando ? undefined : canLlevar ? handleLlevar : null}
           />
         </section>
       </div>
@@ -426,6 +572,14 @@ export default function ScheduleTab({ onGoToPlan }: Props) {
               className="text-[13px] font-medium text-primary hover:text-white px-2 py-1 rounded-md"
             >
               Deshacer
+            </button>
+          )}
+          {toast.action && (
+            <button
+              onClick={toast.action.onClick}
+              className="text-[13px] font-medium text-primary hover:text-white px-2 py-1 rounded-md"
+            >
+              {toast.action.label}
             </button>
           )}
           <button onClick={() => setToast(null)} aria-label="Cerrar aviso" className="text-canvas/60 hover:text-canvas px-1">

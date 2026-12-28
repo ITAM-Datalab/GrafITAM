@@ -1,6 +1,5 @@
 import type { ScheduleGroup } from '../../types/schedule'
 import { groupSessions, parseDias, parseHorario } from '../../algorithms/scheduleOverlap'
-import { isProvisionalCrn } from '../../algorithms/provisionalCrn'
 
 const LOWERCASE_WORDS = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'e', 'en', 'a', 'para', 'por', 'con'])
 
@@ -33,11 +32,6 @@ export function formatScrapedDate(iso: string): string {
   return new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
     .format(date)
     .replace('.', '')
-}
-
-/** "CRN 2341", o "CRN por confirmar" si el periodo es provisional y todavía no lo trae. */
-export function crnLabel(crn: string): string {
-  return isProvisionalCrn(crn) ? 'CRN por confirmar' : `CRN ${crn}`
 }
 
 /** Resumen corto de un CRN: "MA JU 9:30–11:00" (+ "· VI 12:00–14:00" si trae laboratorio). */

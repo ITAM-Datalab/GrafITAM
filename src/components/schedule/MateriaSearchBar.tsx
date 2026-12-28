@@ -1,57 +1,61 @@
 import { useMemo, useState } from 'react'
-import { useScheduleStore } from '../../store/scheduleStore'
+import type { ScheduleData } from '../../types/schedule'
+import { searchMaterias } from '../../algorithms/materiaSearch'
 import { input, popover } from '../ui/styles'
 import { toTitleCase } from './format'
 
 interface Props {
   trackedCourseIds: string[]
+  /** Catálogo del periodo de la pestaña donde vive el buscador (cada pestaña tiene el suyo). */
+  groupsByCourse: ScheduleData
+  /** Agrega la materia a la lista de buscadas de esa pestaña. */
+  onAdd: (courseId: string) => void
+  /** Se llama tras agregar la materia; `profesores` solo viene si se encontró por profesor. */
+  onAdded?: (courseId: string, profesores: string[]) => void
 }
 
-const MAX_RESULTS = 15
+const MAX_RESULTS = 30
 
-export default function MateriaSearchBar({ trackedCourseIds }: Props) {
-  const groupsByCourse = useScheduleStore((s) => s.groupsByCourse)
-  const addManualCourse = useScheduleStore((s) => s.addManualCourse)
+export default function MateriaSearchBar({ trackedCourseIds, groupsByCourse, onAdd, onAdded }: Props) {
   const [query, setQuery] = useState('')
 
-  const results = useMemo(() => {
-    const q = query.trim().toUpperCase()
-    if (!q) return []
-    const tracked = new Set(trackedCourseIds)
-    return Object.keys(groupsByCourse)
-      .filter((id) => !tracked.has(id))
-      .filter((id) => {
-        const nombre = groupsByCourse[id][0]?.nombre ?? ''
-        return id.toUpperCase().includes(q) || nombre.toUpperCase().includes(q)
-      })
-      .slice(0, MAX_RESULTS)
-  }, [query, groupsByCourse, trackedCourseIds])
+  const results = useMemo(
+    () => searchMaterias(query, groupsByCourse, trackedCourseIds, MAX_RESULTS),
+    [query, groupsByCourse, trackedCourseIds],
+  )
 
   return (
     <div className="relative">
       <label htmlFor="materia-search" className="block text-[12px] font-medium text-muted mb-1.5">
-        ¿Una optativa u otra materia que no sale en tu plan?
+        ¿Una optativa, otra materia o un profesor?
       </label>
       <input
         id="materia-search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Agregar materia por nombre o clave…"
-        className={`${input} !h-9 !text-[13px]`}
+        placeholder="Busca por materia, clave o profesor…"
+        className={`${input} !h-10 md:!h-9 md:!text-[13px]`}
       />
       {results.length > 0 && (
         <ul className={`absolute z-30 mt-1.5 w-full max-h-72 overflow-y-auto p-1 ${popover}`}>
-          {results.map((id) => (
-            <li key={id}>
+          {results.map(({ courseId, nombre, profesores }) => (
+            <li key={courseId}>
               <button
                 onClick={() => {
-                  addManualCourse(id)
+                  onAdd(courseId)
+                  onAdded?.(courseId, profesores)
                   setQuery('')
                 }}
                 className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface-soft"
               >
-                <span className="block text-[13px] text-ink">{toTitleCase(groupsByCourse[id][0]?.nombre ?? id)}</span>
-                <span className="block font-mono text-[11px] text-muted">{id}</span>
+                <span className="block text-[13px] text-ink">{toTitleCase(nombre || courseId)}</span>
+                <span className="block font-mono text-[11px] text-muted">{courseId}</span>
+                {profesores.length > 0 && (
+                  <span className="block text-[12px] text-primary-active">
+                    {profesores.slice(0, 2).map(toTitleCase).join(' · ')}
+                    {profesores.length > 2 && ` +${profesores.length - 2}`}
+                  </span>
+                )}
               </button>
             </li>
           ))}

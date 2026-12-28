@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import type { ScheduleGroup } from '../../types/schedule'
 import { groupByCrn, groupSessions, groupsOverlap } from '../../algorithms/scheduleOverlap'
-import { isProvisionalCrn } from '../../algorithms/provisionalCrn'
 import type { CourseColor } from './coursePalette'
 import { formatHorario, summarizeCrn, toTitleCase } from './format'
 
@@ -17,13 +16,19 @@ interface Props {
   coreqNames: string[]
   /** CRN que el alumno quitó de las opciones del generador. */
   excludedCrns: string[]
-  isManual: boolean
+  /** Por qué está en la lista si no viene del plan ("Agregada por búsqueda…"). */
+  note?: string
+  /** Profesores con los que se encontró la materia en el buscador. */
+  tusProfesores: string[]
+  /** El periodo no publica CRN: no mostrarlo. */
+  sinCrn: boolean
   expanded: boolean
   onToggleExpand: () => void
   onSelect: (crn: string) => void
   onClear: () => void
-  onExcludedChange: (crns: string[]) => void
-  onRemove: () => void
+  /** Sin esto no se ofrecen "No usar" / "Quitar todos" (Este semestre no tiene generador). */
+  onExcludedChange?: (crns: string[]) => void
+  onRemove?: () => void
   onPreview: (rows: ScheduleGroup[] | null) => void
 }
 
@@ -42,7 +47,9 @@ export default function CourseGroupCard({
   courseNames,
   coreqNames,
   excludedCrns,
-  isManual,
+  note,
+  tusProfesores,
+  sinCrn,
   expanded,
   onToggleExpand,
   onSelect,
@@ -137,7 +144,7 @@ export default function CourseGroupCard({
             </svg>
           )}
         </button>
-        {isManual && (
+        {onRemove && (
           <button
             type="button"
             onClick={onRemove}
@@ -150,14 +157,14 @@ export default function CourseGroupCard({
         )}
       </div>
 
-      {(coreqNames.length > 0 || isManual) && (
+      {(coreqNames.length > 0 || note) && (
         <div className="px-4 pb-2 -mt-1 space-y-0.5 text-[12px] text-muted">
           {coreqNames.length > 0 && <div>⚭ Correquisito: se lleva junto con {coreqNames.join(', ')}</div>}
-          {isManual && <div>Agregada por búsqueda (no está en tu plan de estudios)</div>}
+          {note && <div>{note}</div>}
         </div>
       )}
 
-      {expanded && crns.length > 1 && (
+      {expanded && onExcludedChange && crns.length > 1 && (
         <div className="px-4 pb-2 flex flex-wrap items-baseline justify-between gap-x-3 text-[12px] text-muted">
           <span className="w-full">Toca un grupo para fijarlo tú, o quita los que no quieras.</span>
           <span>
@@ -189,6 +196,7 @@ export default function CourseGroupCard({
           {crns.map(([crn, rows]) => {
             const isSelected = selectedCrn === crn
             const isExcluded = excludedCrns.includes(crn)
+            const esTuProfesor = rows.some((r) => tusProfesores.includes(r.profesor))
             const conflicts = conflictsByCrn.get(crn) ?? []
             const hasConflict = conflicts.length > 0
             const first = rows[0]
@@ -232,10 +240,13 @@ export default function CourseGroupCard({
                     <span className="flex items-baseline justify-between gap-2">
                       <span className={`text-[13px] font-medium text-ink ${isExcluded ? 'line-through' : ''}`}>
                         Grupo {first.grupo}
+                        {esTuProfesor && (
+                          <span className="ml-2 inline-block rounded-full bg-primary/15 px-2 text-[11px] text-primary-active">
+                            Tu profesor
+                          </span>
+                        )}
                       </span>
-                      {!isProvisionalCrn(crn) && (
-                        <span className="font-mono text-[11px] text-muted">CRN {crn}</span>
-                      )}
+                      {!sinCrn && <span className="font-mono text-[11px] text-muted">CRN {crn}</span>}
                     </span>
                     {groupSessions(rows).map((session, i) => (
                       <span key={i} className="block text-[13px] text-body mt-0.5">
@@ -253,20 +264,22 @@ export default function CourseGroupCard({
                     )}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onPreview(null)
-                    onExcludedChange(isExcluded ? excludedCrns.filter((c) => c !== crn) : [...excludedCrns, crn])
-                  }}
-                  aria-label={isExcluded ? `Volver a usar el grupo ${first.grupo}` : `No usar el grupo ${first.grupo}`}
-                  title={isExcluded ? 'El generador lo podrá usar otra vez' : 'El generador no usará este grupo'}
-                  className={`flex-shrink-0 w-[58px] px-1 text-[12px] leading-tight font-medium rounded-lg hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${
-                    isExcluded ? 'text-primary-active' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {isExcluded ? 'Usar' : 'No usar'}
-                </button>
+                {onExcludedChange && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onPreview(null)
+                      onExcludedChange(isExcluded ? excludedCrns.filter((c) => c !== crn) : [...excludedCrns, crn])
+                    }}
+                    aria-label={isExcluded ? `Volver a usar el grupo ${first.grupo}` : `No usar el grupo ${first.grupo}`}
+                    title={isExcluded ? 'El generador lo podrá usar otra vez' : 'El generador no usará este grupo'}
+                    className={`flex-shrink-0 w-[58px] px-1 text-[12px] leading-tight font-medium rounded-lg hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${
+                      isExcluded ? 'text-primary-active' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {isExcluded ? 'Usar' : 'No usar'}
+                  </button>
+                )}
               </div>
             )
           })}

@@ -12,6 +12,7 @@ import {
   type PlanKind,
 } from '../data/planIndex'
 import type { PlanMeta } from '../types/curriculum'
+import { plansMatchingAll, searchPlans, splitGroups } from '../algorithms/planSearch'
 import { trackEvent } from '../lib/analytics'
 import { input } from './ui/styles'
 
@@ -33,61 +34,11 @@ interface Props {
   /** 'lg' = versión grande de la pantalla de bienvenida. */
   size?: 'md' | 'lg'
   placeholder?: string
+  /** Los resultados van en el flujo normal en vez de flotar (hoja a pantalla completa en móvil). */
+  inline?: boolean
 }
 
-function fold(s: string): string {
-  return s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toUpperCase()
-}
-
-const GROUP_SPLIT_RE = /\s*,\s*|\s+y\s+|\s+e\s+/i
-
-function splitGroups(query: string): string[][] {
-  return query
-    .split(GROUP_SPLIT_RE)
-    .map((part) => fold(part).trim().split(/\s+/).filter(Boolean))
-    .filter((tokens) => tokens.length > 0)
-}
-
-function haystackFor(meta: PlanMeta): string {
-  return fold(
-    [
-      meta.program,
-      meta.letter,
-      meta.area ?? '',
-      programNames[meta.program] ?? '',
-      planGenerations[`${meta.program}-${meta.letter}`] ?? '',
-    ].join(' '),
-  )
-}
-
-function searchMetas(pool: PlanMeta[], query: string): PlanMeta[] {
-  const groups = splitGroups(query)
-  if (groups.length === 0) return []
-
-  const matchesGroup = (meta: PlanMeta, tokens: string[]) => tokens.every((t) => haystackFor(meta).includes(t))
-
-  // allPlanMetas ya viene ordenado por programa→letra→área (loader.ts),
-  // así que filtrar directo sobre él preserva ese orden por código de plan
-  // — sin él hay que reordenar (round-robin, diversificación por
-  // programa, etc.), lo cual esconde variantes del mismo programa
-  // (ej. CDA-A/B/C) entre sí en vez de mostrarlas juntas.
-  if (groups.length === 1) {
-    return pool.filter((m) => matchesGroup(m, groups[0]))
-  }
-
-  // Con más de un grupo (query compuesta, ej. "Economía y Relaciones
-  // Internacionales"), los planes que matchean TODOS los grupos van
-  // primero (por código); después los que matchean solo parte, también
-  // por código.
-  const fullMatches = pool.filter((m) => groups.every((tokens) => matchesGroup(m, tokens)))
-  const partialMatches = pool.filter(
-    (m) => !groups.every((tokens) => matchesGroup(m, tokens)) && groups.some((tokens) => matchesGroup(m, tokens)),
-  )
-  return [...fullMatches, ...partialMatches]
-}
+const searchMetas = (pool: PlanMeta[], query: string) => searchPlans(query, pool, programNames, planGenerations)
 
 const POOL_BY_KIND: Record<PlanKind, PlanMeta[]> = {
   individual: allPlanMetas.filter((m) => planKind(m.program) === 'individual'),
@@ -101,6 +52,7 @@ export default function PlanSearchBar({
   kind,
   size = 'md',
   placeholder = 'Buscar por carrera, código o generación...',
+  inline = false,
 }: Props) {
   const isLarge = size === 'lg'
   const [query, setQuery] = useState('')
@@ -119,12 +71,11 @@ export default function PlanSearchBar({
   // "economía y ciencia política" en el buscador de carreras encuentra Economía y Ciencia
   // Política por separado; si existe un plan conjunto que las incluye a las dos, se avisa.
   const jointHint = useMemo(() => {
-    const groups = splitGroups(query)
-    if (kind !== 'individual' || groups.length < 2) return null
+    if (kind !== 'individual' || splitGroups(query).length < 2) return null
     const names = new Set(
-      POOL_BY_KIND.conjunto
-        .filter((m) => groups.every((tokens) => tokens.every((t) => haystackFor(m).includes(t))))
-        .map((m) => programNames[m.program] ?? m.program),
+      plansMatchingAll(query, POOL_BY_KIND.conjunto, programNames, planGenerations).map(
+        (m) => programNames[m.program] ?? m.program,
+      ),
     )
     return names.size > 0 ? Array.from(names) : null
   }, [kind, query])
@@ -151,6 +102,8 @@ export default function PlanSearchBar({
     setQuery('')
     setAreaStep(null)
   }
+
+  const panelClass = `${inline ? '' : 'absolute z-30 shadow-[0_8px_24px_rgba(20,20,19,0.10)]'} mt-2 w-full overflow-y-auto bg-canvas border border-hairline rounded-xl`
 
   return (
     <div className="relative w-full">
@@ -179,7 +132,7 @@ export default function PlanSearchBar({
         />
       </div>
       {areaStep ? (
-        <div className={`${panelClass} ${isLarge ? 'max-h-[28rem]' : 'max-h-[26rem]'} p-3 sm:p-4`}>
+        <div className={`${panelClass} ${inline ? '' : isLarge ? 'max-h-[28rem]' : 'max-h-[26rem]'} p-3 sm:p-4`}>
           <AreaStep
             group={areaStep}
             onBack={() => setAreaStep(null)}
@@ -188,7 +141,7 @@ export default function PlanSearchBar({
         </div>
       ) : (
         planGroups.length > 0 && (
-          <ul className={`${panelClass} ${isLarge ? 'max-h-96' : 'max-h-80'} p-1`}>
+          <ul className={`${panelClass} ${inline ? '' : isLarge ? 'max-h-96' : 'max-h-80'} p-1`}>
             {jointHint && (
               <li className="m-1 mb-2 rounded-lg bg-surface-soft px-3 py-2 text-[12px] text-body">
                 ¿Buscas el plan conjunto <strong className="font-medium text-ink">{jointHint.join(' o ')}</strong>?
@@ -247,9 +200,6 @@ export default function PlanSearchBar({
     </div>
   )
 }
-
-const panelClass =
-  'absolute z-30 mt-2 w-full overflow-y-auto bg-canvas border border-hairline rounded-xl shadow-[0_8px_24px_rgba(20,20,19,0.10)]'
 
 function metaFor(group: PlanGroup, area: string): PlanMeta {
   return {
@@ -312,7 +262,7 @@ function AreaStep({
         <span className="block text-[12px] text-muted">
           {shared >= 2
             ? `Te mostramos «${fallbackName}» por ahora. Como los primeros ${shared} semestres son iguales, puedes marcar tu avance y cambiar de área después sin perderlo.`
-            : `Te mostramos «${fallbackName}» por ahora; puedes cambiarla después desde el selector de carrera, arriba a la derecha.`}
+            : `Te mostramos «${fallbackName}» por ahora; puedes cambiarla después en el nombre de tu carrera, arriba.`}
         </span>
       </button>
     </div>

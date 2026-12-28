@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react'
 import type { ScheduleGroup } from '../../types/schedule'
 import { parseDias, parseHorario, groupSessions, type CrnSession } from '../../algorithms/scheduleOverlap'
 import { getCourseColor } from './coursePalette'
-import { crnLabel, formatHorario, toTitleCase } from './format'
+import { formatHorario, toTitleCase } from './format'
 
 // Mismo formato que la tira de materias oficial de ITACA (y que el Excel de
 // scheduleExport.ts): franjas de 30 min de 07:00 a 22:00, lunes a sábado.
@@ -36,6 +36,8 @@ interface Props {
   previewGroups?: ScheduleGroup[] | null
   orderedCourseIds: string[]
   courseNames: Record<string, string>
+  /** El periodo no publica CRN: `crn` es el número de grupo y no debe mostrarse como CRN. */
+  sinCrn?: boolean
   onCellClick?: (courseId: string) => void
 }
 
@@ -76,7 +78,7 @@ function buildCells(rows: ScheduleGroup[]): Map<string, Entry[]> {
  * Horario con el mismo formato que la "tira de materias" oficial: tabla de franjas
  * de media hora y la clave-grupo de la materia en cada celda que ocupa.
  */
-export default function ScheduleTira({ groups, previewGroups, orderedCourseIds, courseNames, onCellClick }: Props) {
+export default function ScheduleTira({ groups, previewGroups, orderedCourseIds, courseNames, sinCrn = false, onCellClick }: Props) {
   const [hoveredCourse, setHoveredCourse] = useState<string | null>(null)
   const cells = useMemo(() => buildCells(groups), [groups])
   const previewCells = useMemo(() => buildCells(previewGroups ?? []), [previewGroups])
@@ -84,7 +86,7 @@ export default function ScheduleTira({ groups, previewGroups, orderedCourseIds, 
   const isEmpty = groups.length === 0 && !previewGroups?.length
 
   const describe = (e: Entry) =>
-    `${courseNames[e.courseId] ?? e.nombre}\n${tiraCode(e)} · ${crnLabel(e.crn)}\n${e.session.dias} ${formatHorario(e.session.horario)} · ${e.session.salon || 'Salón por asignar'}\n${e.session.profesores.map(toTitleCase).join(' / ') || 'Profesor por asignar'}`
+    `${courseNames[e.courseId] ?? e.nombre}\n${tiraCode(e)}${sinCrn ? '' : ` · CRN ${e.crn}`}\n${e.session.dias} ${formatHorario(e.session.horario)} · ${e.session.salon || 'Salón por asignar'}\n${e.session.profesores.map(toTitleCase).join(' / ') || 'Profesor por asignar'}`
 
   return (
     <div className="relative">

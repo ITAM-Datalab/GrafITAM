@@ -25,14 +25,14 @@ export const btnIcon =
   'inline-flex items-center justify-center w-8 h-8 rounded-lg text-muted hover:text-ink hover:bg-surface-soft ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40'
 
-/** Input de texto. */
+/** Input de texto. 16 px en móvil: con menos, Safari hace zoom al enfocarlo. */
 export const input =
-  'w-full h-10 px-3.5 rounded-lg bg-canvas text-ink text-sm placeholder:text-muted-soft border border-hairline ' +
+  'w-full h-10 px-3.5 rounded-lg bg-canvas text-ink text-base md:text-sm placeholder:text-muted-soft border border-hairline ' +
   'focus:outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/15'
 
 /** Select nativo con el mismo look que input. */
 export const select =
-  'h-9 px-2.5 rounded-lg bg-canvas text-ink text-sm border border-hairline ' +
+  'h-9 px-2.5 rounded-lg bg-canvas text-ink text-base md:text-sm border border-hairline ' +
   'focus:outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/15 disabled:opacity-40'
 
 /** Píldora informativa. */

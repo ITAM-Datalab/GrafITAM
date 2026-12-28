@@ -1,13 +1,13 @@
-name: Scrape horarios ITACA
+name: Actualiza horarios
 
 on:
   schedule:
-    - cron: '0 11 * * *' # diario, 11:00 UTC (05:00 CDMX)
-    - cron: '0 23 * * *' # diario, 23:00 UTC (17:00 CDMX)
+    - cron: '0 11 * * *' # diario, 11:00 UTC (05:00 CDMX). Una vez al dia basta
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write # para disparar deploy.yml despues del commit
 
 jobs:
   scrape:
@@ -19,20 +19,21 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Instalar dependencias
-        run: pip install requests beautifulsoup4
-
       - name: Correr scraper
         run: python horarios_scraper.py
 
-      - name: Commit y push si hay cambios
+      - name: Commit, push y deploy si hay cambios
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if git status --porcelain jsonHorarios/ | grep -q .; then
+          if git status --porcelain jsonHorarios/ jsonExamenes/ | grep -q .; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add jsonHorarios/
+            git add jsonHorarios/ jsonExamenes/
             git commit -m "chore(horarios): actualiza datos de horarios $(date -u +%Y-%m-%d)"
             git push
+            # Un push con GITHUB_TOKEN no dispara workflows `on: push`; workflow_dispatch si.
+            gh workflow run deploy.yml --ref main
           else
-            echo "Sin cambios en jsonHorarios/"
+            echo "Sin cambios en jsonHorarios/ ni jsonExamenes/"
           fi

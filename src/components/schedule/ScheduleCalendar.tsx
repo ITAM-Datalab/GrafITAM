@@ -3,7 +3,7 @@ import type { ScheduleGroup } from '../../types/schedule'
 import { parseDias, parseHorario, groupsOverlap, groupSessions, type CrnSession } from '../../algorithms/scheduleOverlap'
 import { layoutDayBlocks } from '../../algorithms/calendarLayout'
 import { getCourseColor } from './coursePalette'
-import { crnLabel, formatHorario, toTitleCase } from './format'
+import { formatHorario, toTitleCase } from './format'
 
 const WEEKDAYS = ['LU', 'MA', 'MI', 'JU', 'VI'] as const
 const DAY_NAMES: Record<string, string> = {
@@ -32,6 +32,8 @@ interface Props {
   rangeGroups: ScheduleGroup[]
   orderedCourseIds: string[]
   courseNames: Record<string, string>
+  /** El periodo no publica CRN: `crn` es el número de grupo y no debe mostrarse como CRN. */
+  sinCrn?: boolean
   onBlockClick?: (courseId: string) => void
 }
 
@@ -86,6 +88,7 @@ export default function ScheduleCalendar({
   rangeGroups,
   orderedCourseIds,
   courseNames,
+  sinCrn = false,
   onBlockClick,
 }: Props) {
   const { startHour, endHour, dias } = useMemo(() => {
@@ -179,7 +182,7 @@ export default function ScheduleCalendar({
                     type="button"
                     key={`${b.crn}-${dia}-${i}`}
                     onClick={() => onBlockClick?.(b.courseId)}
-                    title={`${nombre}\n${formatHorario(b.session.horario)} · ${b.session.salon || 'Salón por asignar'}\n${profesores || 'Profesor por asignar'}\n${crnLabel(b.crn)}`}
+                    title={`${nombre}\n${formatHorario(b.session.horario)} · ${b.session.salon || 'Salón por asignar'}\n${profesores || 'Profesor por asignar'}\n${sinCrn ? '' : `CRN ${b.crn}`}`}
                     className="absolute text-left rounded-md overflow-hidden transition-[box-shadow,opacity] hover:shadow-[0_2px_8px_rgba(20,20,19,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                     style={{
                       top: top(b.inicio) + 1,

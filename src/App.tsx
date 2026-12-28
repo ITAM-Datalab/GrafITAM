@@ -7,16 +7,22 @@ import ScheduleTab from './components/schedule/ScheduleTab'
 import ReportIssueModal from './components/schedule/ReportIssueModal'
 import ManualTab from './components/manual/ManualTab'
 import ResumeNotice from './components/ResumeNotice'
+import Logo from './components/ui/Logo'
+import MobileHeader from './components/mobile/MobileHeader'
+import MobilePlanView from './components/mobile/MobilePlanView'
+import MobileNav from './components/mobile/MobileNav'
+import MoreSheet from './components/mobile/MoreSheet'
+import { useIsMobile } from './components/mobile/useIsMobile'
+import type { NavTab, Tab } from './components/mobile/tabs'
 import { useCurriculumStore } from './store/curriculumStore'
 import { useScheduleStore } from './store/scheduleStore'
 import { trackEvent } from './lib/analytics'
 import { touchLastActivity } from './lib/lastActivity'
 import { btnPrimary, tab as tabClass, tabActive } from './components/ui/styles'
 
-type Tab = 'welcome' | 'plan' | 'horario' | 'manual'
-
-const TABS: { id: Exclude<Tab, 'welcome'>; label: string; event: string; title: string }[] = [
+const TABS: { id: NavTab; label: string; event: string; title: string }[] = [
   { id: 'plan', label: 'Plan de estudios', event: '/tab/plan', title: 'Tab: Plan de Estudios' },
+  { id: 'semestre', label: 'Este semestre', event: '/tab/semestre', title: 'Tab: Este semestre' },
   { id: 'horario', label: 'Planear horario', event: '/tab/horario', title: 'Tab: Planear Horario' },
   { id: 'manual', label: 'Ayuda', event: '/tab/manual', title: 'Tab: Manual' },
 ]
@@ -27,6 +33,9 @@ export default function App() {
   const loadPlan = useCurriculumStore((s) => s.loadPlan)
   // Primera visita (sin plan guardado) → bienvenida; alumno que regresa → directo a su plan.
   const [tab, setTab] = useState<Tab>(() => (activePlan ? 'plan' : 'welcome'))
+  const isMobile = useIsMobile()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
 
   useEffect(() => {
     if (activePlan && !planData) {
@@ -45,57 +54,64 @@ export default function App() {
     }
   }, [])
 
-  const goTo = (next: Exclude<Tab, 'welcome'>) => {
+  const goTo = (next: NavTab) => {
     setTab(next)
     const t = TABS.find((x) => x.id === next)
     if (t) trackEvent(t.event, t.title)
   }
 
   return (
-    <div className="flex flex-col h-screen bg-canvas">
-      {/* relative z-30: el panel del selector de plan debe quedar encima de la barra del plan (z-20) y del grafo. */}
-      <header className="relative z-30 flex-shrink-0 bg-canvas border-b border-hairline">
-        <div className="flex flex-wrap items-center gap-x-2 md:gap-x-4 gap-y-1 px-4 md:px-6 py-2 md:h-16">
-          <button
-            onClick={() => setTab('welcome')}
-            className="flex items-baseline gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-            aria-label="Inicio de PlanITAM"
-          >
-            {/* Antes "GrafItam" + una etiqueta "ITAM" aparte; con el nombre nuevo el ITAM ya va en el logo. */}
-            <span className="font-serif text-[22px] md:text-[26px] leading-none font-semibold tracking-[-0.02em] text-ink">
-              Plan<span className="text-primary">ITAM</span>
-            </span>
-          </button>
+    // app-root (index.css): 100vh con respaldo a 100dvh; en iOS Safari 100vh se pasa del área visible.
+    <div className="flex flex-col app-root bg-canvas">
+      {isMobile ? (
+        <MobileHeader onHome={() => setTab('welcome')} onPlanSelected={() => setTab('plan')} />
+      ) : (
+        <>
+        {/* relative z-30: el panel del selector de plan debe quedar encima de la barra del plan (z-20) y del grafo. */}
+        <header className="relative z-30 flex-shrink-0 bg-canvas border-b border-hairline">
+          <div className="flex items-center gap-4 px-6 h-16">
+            <button
+              onClick={() => setTab('welcome')}
+              className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              aria-label="Inicio de PlanITAM"
+            >
+              <Logo className="text-[26px]" />
+            </button>
 
-          <nav
-            className="order-last md:order-none w-full md:w-auto flex gap-1 overflow-x-auto no-scrollbar -mx-1 px-1 pb-1 md:pb-0 md:ml-4"
-            aria-label="Secciones"
-          >
-            {TABS.map((t) => (
-              <button key={t.id} onClick={() => goTo(t.id)} className={tab === t.id ? tabActive : tabClass}>
-                {t.label}
-              </button>
-            ))}
-          </nav>
+            <nav className="flex gap-1 lg:ml-4" aria-label="Secciones">
+              {TABS.map((t) => (
+                <button key={t.id} onClick={() => goTo(t.id)} className={tab === t.id ? tabActive : tabClass}>
+                  {t.label}
+                </button>
+              ))}
+            </nav>
 
-          <div className="ml-auto flex items-center gap-1.5 min-w-0">
-            {activePlan && <PlanSelector key={activePlan} onPlanSelected={() => setTab('plan')} />}
-            <ReportIssueModal />
+            <div className="ml-auto flex items-center gap-1.5 min-w-0">
+              {activePlan && <PlanSelector key={activePlan} onPlanSelected={() => setTab('plan')} />}
+              <ReportIssueModal />
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {tab === 'plan' && planData && <PlanToolbar onGoToSchedule={() => goTo('horario')} />}
+        {tab === 'plan' && planData && <PlanToolbar onGoToSchedule={() => goTo('horario')} />}
+        </>
+      )}
 
       <main className="flex-1 overflow-hidden">
         {tab === 'welcome' ? (
           <WelcomeScreen onPlanSelected={() => setTab('plan')} />
-        ) : tab === 'horario' ? (
-          <ScheduleTab onGoToPlan={() => goTo('plan')} />
+        ) : tab === 'horario' || tab === 'semestre' ? (
+          // key: cada pestaña tiene su propio periodo y sus propios avisos; no comparten estado.
+          <ScheduleTab
+            key={tab}
+            mode={tab === 'semestre' ? 'llevando' : 'opciones'}
+            onGoToPlan={() => goTo('plan')}
+            onGoToSemestre={() => goTo('semestre')}
+          />
         ) : tab === 'manual' ? (
           <ManualTab />
         ) : planData ? (
-          <FlowCanvas />
+          isMobile ? <MobilePlanView /> : <FlowCanvas />
         ) : (
           <div className="flex flex-col items-center justify-center h-full gap-4 px-6 text-center">
             <p className="font-serif text-3xl text-ink">Primero, elige tu plan de estudios</p>
@@ -108,6 +124,14 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {isMobile && (
+        <>
+          <MobileNav tab={tab} onSelect={goTo} onMore={() => setMoreOpen(true)} />
+          <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onReport={() => setReportOpen(true)} />
+          <ReportIssueModal open={reportOpen} onOpenChange={setReportOpen} hideTrigger />
+        </>
+      )}
 
       <ResumeNotice onStartOver={() => setTab('welcome')} />
     </div>

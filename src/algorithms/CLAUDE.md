@@ -45,10 +45,10 @@ Llamado al final de `togglePlanned` y `setPlannedSemester`. Los errores se visua
 ## `enforceInvariant.ts`
 
 ```ts
-clearPlannedWhereApproved(userState: UserStateMap): UserStateMap
+clearMarksWhereApproved(userState: UserStateMap): UserStateMap
 ```
 
-Barre todo `userState` y pone `planeada: false` donde `aprobada: true`. Fuente única del invariante "aprobada XOR planeada" — usado en `toggleApproval` (limpia ancestros auto-aprobados por `approveWithAncestors`) y en `togglePlanned` (limpia lo recién auto-aprobado antes de marcar `planeada`).
+Barre todo `userState` y quita `planeada` y `llevando` donde `aprobada: true`. Fuente única del invariante "a lo más una marca" — usado en `toggleApproval` (limpia ancestros auto-aprobados por `approveWithAncestors`) y en `togglePlanned` (limpia lo recién auto-aprobado antes de marcar `planeada`).
 
 ## `dagreLayout.ts`
 
@@ -67,10 +67,9 @@ También viven aquí los datos de los **encabezados de columna** (`SemesterHeade
 ```ts
 columnX(semestre: number): number                         // x de la columna; computeGridLayout usa la misma función
 SEMESTER_HEADER_Y = -120                                   // y del encabezado, arriba de la primera tarjeta
-summarizeSemesters(planData, userSemesters): { semestre, materias, creditos }[]   // ordenado por semestre
 ```
 
-`summarizeSemesters` agrupa por el semestre en que se **dibuja** cada materia (`userSemesters`, igual que el layout), no por el del PDF, e incluye optativas y slots de área — así la suma de los encabezados coincide con el total de créditos de la barra de progreso (tests en `dagreLayout.test.ts`).
+Los totales de cada encabezado salen de `groupBySemester` (`semesterGroups.ts`, compartida con la lista del celular), que agrupa por el semestre en que se **dibuja** cada materia e incluye optativas y slots de área — así la suma de los encabezados coincide con la barra de progreso.
 
 ## `graphHighlight.ts`
 
@@ -138,3 +137,11 @@ layoutDayBlocks<T>(items: T[], getRange: (item: T) => { inicio: number; fin: num
 ```
 
 Empaquetado de bloques en columnas dentro de un mismo día, estilo Google Calendar: agrupa los items en clusters de traslape mutuo transitivo (sweep ordenado por `inicio`; un item empieza cluster nuevo si `inicio >= clusterEnd` — mismo criterio de "no traslape" que `groupsOverlap`), y dentro de cada cluster asigna columnas por greedy (primera columna cuyo último `fin` sea `<= inicio` del nuevo item). `left`/`width` se regresan como fracción 0-1 del ancho total (`1/numColumnas` del cluster). No implementa el refinamiento de "expandir a espacio libre" (un evento largo con uno corto adentro no recupera ancho fuera de la ventana compartida) — decisión deliberada de alcance, no una limitación técnica.
+
+## `courseMarks.ts`
+
+Transiciones de las marcas Llevando/Planeada: `toggleMark`, `approveUnmarked` (auto-aprobado de prerreqs que se detiene en materias marcadas) y `approveAllLlevando`. Los casos acordados están como tests en `src/store/curriculumStore.test.ts`.
+
+## `tooltipPosition.ts`
+
+`tooltipPosition(cursor, size, viewport)` — coloca el tooltip del grafo junto al cursor, volteándolo y acotándolo para que no se salga de la ventana.

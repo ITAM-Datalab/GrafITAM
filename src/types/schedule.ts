@@ -1,6 +1,5 @@
 export interface ScheduleGroup {
   courseId: string
-  /** CRN del ITAM, o "SIN-CRN-{grupo}" en un periodo provisional (ver algorithms/provisionalCrn.ts). */
   crn: string
   grupo: string
   nombre: string
@@ -22,10 +21,12 @@ export interface HorarioPeriodo {
   sCode: string
   scrapedAt: string
   materiasConGrupos: number
-  /** Datos de una fuente no oficial, sin CRN; el scraper del ITAM los reemplaza cuando puede. */
-  provisional?: boolean
-  fuente?: { nombre: string; url: string }
+  /** La fuente no publica CRN: `crn` es el número de grupo y no debe mostrarse como CRN. */
+  sinCrn?: boolean
 }
+
+/** Cómo se veía un grupo elegido la última vez que el usuario lo dio por visto. */
+export type SeenGroups = Record<string, Array<Pick<ScheduleGroup, 'grupo' | 'dias' | 'horario' | 'salon' | 'profesor'>>>
 
 export interface SavedSchedule {
   id: string
@@ -57,18 +58,32 @@ export interface AutoPrefs {
 }
 
 export interface ScheduleState {
+  // --- Opciones (pestaña "Planear Horario"): periodo propio ---
   selectedPeriodo: string | null
-  /** Periodo más nuevo que este navegador ya vio; al aparecer otro se abre ese una vez. */
-  latestPeriodoSeen: string | null
+  /** Periodo default que existía la última vez que se abrió la app. */
+  defaultPeriodoVisto?: string
   groupsByCourse: ScheduleData
+  /** Espejo de conveniencia de la Opción activa del periodo actual. */
   selectedGroups: SelectedGroups
 
   schedulesByPeriodo: Record<string, SavedSchedule[]>
   activeScheduleIdByPeriodo: Record<string, string>
+  /** Buscadas de las Opciones (compartidas entre ellas). */
   manualCourseIdsByPeriodo: Record<string, string[]>
-  /** Grupos quitados, por periodo; valen para todas las opciones (A, B…) de ese periodo. */
+  /** Grupos quitados, por periodo; valen para todas las Opciones de ese periodo. */
   excludedGroupsByPeriodo: Record<string, ExcludedGroups>
   autoPrefs: AutoPrefs
+
+  // --- Llevando (pestaña "Este semestre"): periodo propio, independiente de las Opciones ---
+  llevandoPeriodo: string | null
+  llevandoGroupsByCourse: ScheduleData
+  llevandoSelectedGroups: SelectedGroups
+  llevandoManualIds: string[]
+
+  /** Referencia para "cambió tu horario", por periodo y "clave|crn". */
+  seenByPeriodo: Record<string, SeenGroups>
+  registrarVistos: () => void
+  aceptarCambios: (periodo: string, selections: Array<[string, string]>) => void
 
   setPeriodo: (slug: string) => void
   setAutoPrefs: (prefs: AutoPrefs) => void
@@ -80,11 +95,11 @@ export interface ScheduleState {
   includeAllGroups: () => void
   /** Completa grupos para `courseIds` sin dejar choques (ver `completeSchedule`); `fresh` ignora la selección actual. */
   autoAssign: (courseIds: string[], options?: { fresh?: boolean }) => void
-  /** Reemplaza la selección del horario activo (usado por "Deshacer"). */
+  /** Reemplaza la selección de la Opción activa (usado por "Deshacer"). */
   restoreSelectedGroups: (groups: SelectedGroups) => void
   resetSchedule: () => void
   clearPeriodoSchedule: () => void
-  /** Borra los horarios guardados y materias agregadas de TODOS los periodos. */
+  /** "Empezar de cero": borra Opciones de todos los periodos, Llevando, grupos quitados y preferencias. */
   clearAllSchedules: () => void
 
   createSchedule: (name?: string) => void
@@ -95,4 +110,15 @@ export interface ScheduleState {
 
   addManualCourse: (courseId: string) => void
   removeManualCourse: (courseId: string) => void
+
+  setPeriodoLlevando: (slug: string) => void
+  selectLlevandoGroup: (courseId: string, crn: string) => void
+  clearLlevandoGroup: (courseId: string) => void
+  addLlevandoManual: (courseId: string) => void
+  removeLlevandoManual: (courseId: string) => void
+  /** Copia los grupos de una Opción a Llevando; si los periodos difieren, Llevando pasa al de la Opción y se reemplaza. */
+  copyToLlevando: (sourceId: string, planCourseIds: string[]) => void
 }
+
+/** jsonExamenes/{slug}.json: exámenes finales por materia. */
+export type ExamData = Record<string, Array<{ grupo: string; fecha: string; hora: string; salon: string }>>

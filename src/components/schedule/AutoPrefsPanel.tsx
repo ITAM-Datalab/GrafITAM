@@ -84,7 +84,7 @@ export default function AutoPrefsPanel({ onGenerate, disabled, excludedCount, on
                     const start = Number(e.target.value)
                     update('timeRange', { start, end: Math.max(prefs.timeRange.end, start + 60) })
                   }}
-                  className={`${select} !h-7 !px-1.5 !text-[12px]`}
+                  className={`${select} !h-9 md:!h-7 !px-1.5 md:!text-[12px]`}
                   aria-label="Hora de inicio preferida"
                 >
                   {TIME_OPTIONS.slice(0, -2).map((m) => (
@@ -97,7 +97,7 @@ export default function AutoPrefsPanel({ onGenerate, disabled, excludedCount, on
                 <select
                   value={prefs.timeRange.end}
                   onChange={(e) => update('timeRange', { end: Number(e.target.value) })}
-                  className={`${select} !h-7 !px-1.5 !text-[12px]`}
+                  className={`${select} !h-9 md:!h-7 !px-1.5 md:!text-[12px]`}
                   aria-label="Hora de fin preferida"
                 >
                   {TIME_OPTIONS.filter((m) => m >= prefs.timeRange.start + 60).map((m) => (

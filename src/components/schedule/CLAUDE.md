@@ -1,6 +1,6 @@
 # Schedule (`src/components/schedule/`)
 
-Pestaña "Planear horario" — segunda vista de la app (toggle en `App.tsx`, sin react-router). Dominio independiente del plan de estudios: usa `useScheduleStore` (`src/store/scheduleStore.ts`) para los grupos/horarios y solo lee de `useCurriculumStore` la lista de materias `planeada` del plan activo (más las agregadas a mano por búsqueda, que no viven en `useCurriculumStore` — ver `MateriaSearchBar.tsx`). Se llega desde la pestaña o desde el botón "Armar mi horario (N)" de `PlanToolbar.tsx`; recibe `onGoToPlan` para los estados vacíos.
+Dos pestañas de `App.tsx` (sin react-router) comparten `ScheduleTab.tsx` con la prop `mode`: **"Este semestre"** (`mode="llevando"`, el horario que se está cursando) y **"Planear horario"** (`mode="opciones"`, borradores). Cada una tiene su **propio periodo** y su propio catálogo de grupos en el store. Dominio independiente del plan de estudios: usa `useScheduleStore` para los grupos/horarios y solo lee de `useCurriculumStore` las materias marcadas del plan activo (más las agregadas por búsqueda, ver `MateriaSearchBar.tsx`). A Planear horario se llega también con "Armar mi horario (N)" de `PlanToolbar.tsx`.
 
 Estilo: tokens de `DESIGN.md` (crema + coral + serif), ver "`ui/styles.ts`" en `src/components/CLAUDE.md`.
 
@@ -8,30 +8,40 @@ Estilo: tokens de `DESIGN.md` (crema + coral + serif), ver "`ui/styles.ts`" en `
 
 Orquesta la pestaña; layout de dos columnas a partir de `md:` (barra lateral `w-[400px]` con su propio scroll + calendario a la derecha con la barra de resumen fija abajo). Por debajo de `md:` un interruptor **"Materias (x/y) | Calendario"** (`mobileView`) muestra una sola de las dos columnas a la vez, en vez de apilarlas.
 
-- `plannedCourseIds` (materias `planeada` del plan) + `manualCourseIds` (agregadas por búsqueda) → `allTrackedCourseIds`, la lista que se dibuja, colorea y exporta. `courseNames`: nombre del plan, o el de ITACA pasado por `toTitleCase` para las agregadas por búsqueda.
+- `mode` elige de qué lado del store lee/escribe (periodo, `groupsByCourse`, grupos elegidos, buscadas y acciones). En "Este semestre" no hay barra de Opciones, auto-completar, preferencias ni "No usar", y el Excel lleva una sola hoja.
+- La lista que se dibuja, colorea y exporta (`allTrackedCourseIds`) la arma `trackedCourseIds` (`src/algorithms/trackedCourses.ts`): una Opción lista las Planeadas + buscadas + todo lo que tenga elegido; "Este semestre", las Llevando + sus buscadas. `courseNames`: nombre del plan, o el del catálogo pasado por `toTitleCase` para las agregadas por búsqueda.
 - **Barra lateral**: se desliza completa (cabecera y materias juntas); con la cabecera fija, abrir "Preferencias" dejaba la lista de materias sin espacio.
-- **Cabecera de la barra lateral**: periodo en serif ("Otoño 2026", `formatPeriodoLabel`) + "Grupos del ITAM al {fecha}" (`scrapedAt` vía `formatScrapedDate`; en la UI se dice "ITAM" y no "ITACA" por decisión de producto, aunque los datos sí vienen del scraper de ITACA) — antes el periodo era invisible cuando solo había uno; el `<select>` de periodo se sigue mostrando solo si `horarioPeriodos.length > 1`. Debajo: `ScheduleOptionsBar`, contador + barra "x de y materias con grupo" (solo cuenta materias que sí tienen grupos este periodo), botón coral **"✦ Auto-completar mi horario"** y `MateriaSearchBar`.
+- **Cabecera de la barra lateral**: periodo en serif ("Otoño 2026", `formatPeriodoLabel`) + "Grupos del ITAM al {fecha}" (`scrapedAt` vía `formatScrapedDate`; en la UI se dice "ITAM" y no "ITACA" por decisión de producto) — antes el periodo era invisible cuando solo había uno; el `<select>` de periodo se sigue mostrando solo si `horarioPeriodos.length > 1`. Debajo: `ScheduleOptionsBar`, contador + barra "x de y materias con grupo" (solo cuenta materias que sí tienen grupos este periodo), botón coral **"✦ Auto-completar mi horario"** y `MateriaSearchBar`.
 - **Lista de materias**: una `CourseGroupCard` por materia (acordeón). Qué tarjeta está abierta: `openOverride[courseId]` si el usuario la abrió/cerró a mano; si no, **solo la primera materia sin grupo** (`firstUnassigned`) — al elegir un grupo, esa tarjeta se cierra (`openOverride = false`) y se abre sola la siguiente pendiente (flujo guiado, en vez de la lista enorme con todos los grupos abiertos de antes).
 - **Vista previa**: `preview` (filas del CRN bajo el mouse/foco en una tarjeta) se pasa a `ScheduleCalendar` como `previewGroups`. El contenedor de la lista además limpia `preview` en `onMouseLeave` — red de seguridad porque una fila que se desmonta al cerrarse su tarjeta no dispara su propio `mouseleave`.
 - **Auto-completar** (`runAutoAssign(fresh)`): guarda `selectedGroups` previo, llama `autoAssign(allTrackedCourseIds, { fresh })` del store (que **respeta lo ya elegido** salvo `fresh`, ver `src/store/CLAUDE.md`) y muestra un aviso (`toast`, 8 s) con el resultado ("Se agregaron N materias sin traslapes", "No hay grupos sin traslape para N materias...", "Tu horario ya está completo") y **"Deshacer"** → `restoreSelectedGroups(previous)` (solo si algo cambió). "Rehacer desde cero" (menú ⋯ de `ScheduleOptionsBar`) usa `fresh: true`. **Importante**: pasar explícitamente la lista de materias — sin ella `autoAssignSchedule` correría sobre todo `groupsByCourse` (~500 materias) y se congelaría.
-- **Vista del horario** (`calendarView`, estado local, default `'tira'`): encima del horario va "Periodo: {label crudo de ITACA}" (ej. "OTOÑO 2026 LICENCIATURA", igual que en la tira oficial) y un selector **"Como mi tira de materias" | "Calendario"** que alterna entre `ScheduleTira` (default, pedido explícito: que se vea como la tira de materias oficial para que el alumno reconozca cómo le quedará) y `ScheduleCalendar` (bloques). Ambas reciben la misma selección, vista previa y `focusCourse`.
+- **Vista del horario** (`calendarView`, estado local, default `'tira'`): encima del horario va "Periodo: {label}" (ej. "OTOÑO 2026 LICENCIATURA", igual que en la tira oficial) y un selector **"Como mi tira de materias" | "Calendario"** que alterna entre `ScheduleTira` (default, pedido explícito: que se vea como la tira de materias oficial para que el alumno reconozca cómo le quedará) y `ScheduleCalendar` (bloques). Ambas reciben la misma selección, vista previa y `focusCourse`.
+- **"Llevar este horario"** (`copyToLlevando` + `markLlevando`, con `window.confirm` que avisa si Este semestre está en otro periodo y se va a reemplazar); el aviso trae "Verlo", que abre Este semestre.
 - `focusCourse(courseId)` (clic en un bloque del calendario o en una celda de la tira): abre esa tarjeta, cambia a la vista "Materias" en móvil y hace `scrollIntoView` a `#course-{courseId}`.
 - Exportar a Excel (`handleDownload`, `import()` dinámico de `scheduleExport.ts` — `exceljs` pesa ~272 KB gzip, solo se descarga al exportar) vive aquí pero el botón está en `ScheduleSummary`. Exporta **todos** los horarios guardados del periodo (uno por hoja).
 - Estados vacíos: sin plan → "Primero, elige tu plan de estudios" + botón; sin materias trackeadas → tarjeta que explica marcar "→ Planeada" + botón "Ir a mi plan de estudios".
+
+## `ScheduleChangesBanner.tsx` ("Cambió tu horario")
+
+El store guarda en `seenByPeriodo` cómo se veía cada grupo elegido (`"clave|crn"`: días, hora, salón, profesor). La lógica es pura (`src/algorithms/scheduleChanges.ts`): `syncSeen` crea la referencia al abrir la app y al elegir, y conserva la vieja hasta que el usuario da "Entendido" (`aceptarCambios`). Un salón que antes venía vacío no cuenta. Un grupo que ya no existe se avisa aunque no haya referencia. No detecta cambios anteriores a la primera visita con esta función.
+
+## `FinalExams.tsx` (exámenes finales)
+
+Debajo del calendario, en ambas pestañas: exámenes de los grupos elegidos (cruce por clave + número de grupo, `src/algorithms/exams.ts`), con los choques marcados. Datos en `jsonExamenes/` (`src/data/examenesLoader.ts`); si el periodo no tiene archivo, no se dibuja nada.
 
 ## `AutoPrefsPanel.tsx`
 
 Panel plegable "Preferencias del horario" bajo el botón "Auto-completar" (inspirado en otro generador de horarios del ITAM que el equipo revisó). Cerrado muestra un resumen de las activas ("Menos días · Sin horas muertas · 9:00–14:00"). Abierto: una fila por preferencia con checkbox + slider de importancia (10-100, deshabilitado si la preferencia está apagada), selects de hora (7:00-22:00 cada 30 min; el fin siempre ≥ inicio + 1 h) para el rango, y el botón **"Generar horario con estas preferencias"** → `runAutoAssign(true)` de `ScheduleTab` (rehace desde cero, con "Deshacer" en el aviso). Lee/escribe `autoPrefs` del store; "Auto-completar" también usa las preferencias pero sin tocar lo ya elegido.
 
-De las opciones del otro generador quedaron fuera, a propósito: **"Mismo grupo teoría y lab"** (ya se cumple siempre: en los datos de ITACA la teoría y el laboratorio de un grupo comparten CRN — 75 casos en Otoño 2026, ninguno separado — y `autoAssignSchedule` trata cada CRN completo como unidad; el panel lo dice en una nota) y **"Rankear con MisProfes.com"** (requeriría las calificaciones de profesores de un sitio externo, que no tenemos). Revisado en nov 2026: `misprofes.com` redirige a una página de venta del dominio; el sitio real es **MisProfesores.com**, no ofrece API, y sus Términos de Uso dicen que "MisProfesores.com mantiene el derecho de propiedad de los Contenidos" sin autorizar su reuso en otros sitios — además son opiniones sobre personas con nombre. Por eso **solo se enlaza**: el panel trae un recuadro "¿También te importa el profesor?" con un link a `https://www.misprofesores.com` (`target="_blank" rel="noopener noreferrer"`, `trackEvent('/horario/misprofesores')`) y la aclaración "Sitio externo, no relacionado con el ITAM ni con PlanITAM". No se copia ni se muestra ninguna calificación; si algún día se quiere el ranking automático, primero hay que pedir permiso por escrito al sitio.
+De las opciones del otro generador quedaron fuera, a propósito: **"Mismo grupo teoría y lab"** (ya se cumple siempre: en los datos la teoría y el laboratorio de un grupo comparten CRN — 75 casos en Otoño 2026, ninguno separado — y `autoAssignSchedule` trata cada CRN completo como unidad; el panel lo dice en una nota) y **"Rankear con MisProfes.com"** (requeriría las calificaciones de profesores de un sitio externo, que no tenemos). Revisado en nov 2026: `misprofes.com` redirige a una página de venta del dominio; el sitio real es **MisProfesores.com**, no ofrece API, y sus Términos de Uso dicen que "MisProfesores.com mantiene el derecho de propiedad de los Contenidos" sin autorizar su reuso en otros sitios — además son opiniones sobre personas con nombre. Por eso **solo se enlaza**: el panel trae un recuadro "¿También te importa el profesor?" con un link a `https://www.misprofesores.com` (`target="_blank" rel="noopener noreferrer"`, `trackEvent('/horario/misprofesores')`) y la aclaración "Sitio externo, no relacionado con el ITAM ni con PlanITAM". No se copia ni se muestra ninguna calificación; si algún día se quiere el ranking automático, primero hay que pedir permiso por escrito al sitio.
 
 ## `CourseGroupCard.tsx`
 
-Tarjeta-acordeón de una materia (antes era el `.map` inline de `ScheduleTab`). Franja izquierda con el color de la materia (`coursePalette.ts`), nombre, clave y una línea de **estado**: "✓ Grupo 002 · MA JU 9:30–11:00" (`summarizeCrn`), "Choca con X" (el grupo elegido se traslapa), "Elige grupo · N opciones", "Todos sus grupos chocan con tu horario" o "Sin grupos este periodo". Conserva la nota de correquisito (`coreqNames`) y, para materias agregadas por búsqueda, "Agregada por búsqueda" + botón "×" (`onRemove` → `removeManualCourse`).
+Tarjeta-acordeón de una materia (antes era el `.map` inline de `ScheduleTab`). Franja izquierda con el color de la materia (`coursePalette.ts`), nombre, clave y una línea de **estado**: "✓ Grupo 002 · MA JU 9:30–11:00" (`summarizeCrn`), "Choca con X" (el grupo elegido se traslapa), "Elige grupo · N opciones", "Todos sus grupos chocan con tu horario" o "Sin grupos este periodo". Conserva la nota de correquisito (`coreqNames`) y, para materias agregadas por búsqueda, "Agregada por búsqueda" + botón "×" (`onRemove` → `removeManualCourse`/`removeLlevandoManual`).
 
 Abierta lista un renglón por CRN (`groupByCrn` + `groupSessions`, sin cambios de lógica): grupo, CRN, días/horario/salón por sesión y profesores en formato título (`toTitleCase`; ITACA los trae en mayúsculas). Son `<button role="radio">` dentro de un `role="radiogroup"`: clic en el elegido lo deselecciona (`onClear`), igual que el radio nativo con `onClick` de antes. **Traslape** (`conflictsByCrn`): se calcula para todos los CRN contra `selectedGroupObjects` de otras materias, y ahora dice **con qué materia** choca ("Choca con Pensamiento Matemático"), con borde punteado rojo (`error`) — aparece desde antes de elegir. Hover/foco de un renglón → `onPreview(rows)`; salir → `onPreview(null)`.
 
-**Grupos quitados ("No usar")**: cada renglón trae a la derecha un botón **"No usar" / "Usar"** (aparte del `role="radio"`, porque un botón no puede ir dentro de otro) y, si la materia tiene más de un grupo, arriba de la lista van "Para generar: 6 de 8 grupos" con "Usar todos" / "Quitar todos" (para dejar solo unos pocos). Existe porque el alumno puede no querer a cierto profesor. Un grupo quitado se ve tachado y tenue, no entra al auto-completar ni al generador (`withoutExcluded`, `src/algorithms/excludedGroups.ts`), y se puede devolver. Quitar el grupo elegido deja la materia sin grupo; elegir a mano uno quitado lo devuelve. Vale para todas las opciones (A, B…) del periodo. `AutoPrefsPanel` explica la función y cuenta los quitados; si por eso una materia se queda sin grupo, el aviso de `runAutoAssign` dice cuál.
+**Grupos quitados ("No usar")**: cada renglón trae a la derecha un botón **"No usar" / "Usar"** (aparte del `role="radio"`, porque un botón no puede ir dentro de otro) y, si la materia tiene más de un grupo, arriba de la lista van "Para generar: 6 de 8 grupos" con "Usar todos" / "Quitar todos" (para dejar solo unos pocos). Existe porque el alumno puede no querer a cierto profesor. Un grupo quitado se ve tachado y tenue, no entra al auto-completar ni al generador (`withoutExcluded`, `src/algorithms/excludedGroups.ts`), y se puede devolver. Quitar el grupo elegido deja la materia sin grupo; elegir a mano uno quitado lo devuelve. Vale para todas las opciones del periodo. `AutoPrefsPanel` explica la función y cuenta los quitados; si por eso una materia se queda sin grupo, el aviso de `runAutoAssign` dice cuál.
 
 ## `ScheduleSummary.tsx`
 
@@ -43,7 +53,7 @@ Helpers de presentación puros: `toTitleCase` (respeta "de/del/la/y..." en minú
 
 ## `MateriaSearchBar.tsx`
 
-Buscador ("¿Una optativa u otra materia que no sale en tu plan?" / "Agregar materia por nombre o clave…") para ver el horario de **cualquier materia del periodo**, esté o no en el plan de estudios cargado — pensado para optativas, que `jsonPEs/` no incluye (ver "Issues conocidos de los datos" en el `CLAUDE.md` raíz). No hace falta traer datos extra: `groupsByCourse` ya trae **todo** el catálogo scrapeado del periodo (~500 materias, no solo las del plan — ver sección del scraper abajo), así que el buscador solo filtra `Object.keys(groupsByCourse)` por substring de clave o nombre (sin distinguir mayúsculas), excluyendo lo que ya está en `trackedCourseIds` (prop, recibe `allTrackedCourseIds` de `ScheduleTab`). Resultados en un panel flotante (nombre en formato título + clave). Click en un resultado → `addManualCourse(id)` del store.
+Buscador por clave (ej. `EST-24124`), nombre de materia **o profesor** para ver el horario de **cualquier materia del periodo**, esté o no en el plan de estudios cargado — pensado para optativas, que `jsonPEs/` no incluye (ver "Issues conocidos de los datos" en el `CLAUDE.md` raíz). No hace falta traer datos extra: `groupsByCourse` ya trae **todo** el catálogo scrapeado del periodo (~500 materias, no solo las del plan — ver sección del scraper abajo), así que el buscador delega en `searchMaterias` (`src/algorithms/materiaSearch.ts`, puro): substring de clave o nombre, o nombre de profesor (sin acentos ni mayúsculas, vía `fold`; varias palabras deben estar en el **mismo** nombre de profesor), un resultado por materia con los profesores que coincidieron debajo, excluyendo lo ya en `trackedCourseIds` (prop, recibe `allTrackedCourseIds` de `ScheduleTab`), tope 30 con scroll. Recibe `groupsByCourse` y `onAdd` por props (cada pestaña tiene su catálogo y su lista de buscadas). Click en un resultado → `onAdd(id)` y `onAdded(id, profesores)`: `ScheduleTab` guarda esos profesores en estado local (no persiste) y marca "Tu profesor" en los grupos que los tienen.
 
 Las materias agregadas así (`manualCourseIds`) se dibujan con la misma `CourseGroupCard` que las del plan, con la etiqueta "Agregada por búsqueda" y un botón "×" → `removeManualCourse(courseId)` (que además limpia cualquier grupo seleccionado para esa clave — si no, `selectedGroupObjects` la seguiría mostrando en el calendario aunque ya no esté en la lista, porque `groupsByCourse` sigue teniendo esa materia).
 
@@ -51,7 +61,7 @@ Las materias agregadas así (`manualCourseIds`) se dibujan con la misma `CourseG
 
 Pestañas de "horarios guardados" (`SavedSchedule[]`) del periodo activo — pensado para cuando un grupo se cierra y hay que rearmar con otra combinación sin perder la anterior. Una pestaña por horario (`setActiveSchedule`) + "+ Otra opción" (`createSchedule`). Todo lo demás vive en un menú "⋯" (`ui/Popover.tsx`) sobre el horario activo: renombrar, duplicar (respaldo antes de inscribirse), **"Rehacer desde cero automáticamente"** (prop `onRebuildFromScratch` → `runAutoAssign(true)` de `ScheduleTab`), eliminar (oculto si solo queda uno — siempre debe existir al menos un horario por periodo) y, separado, **"Limpiar todo el periodo"**. Usa `window.prompt`/`window.confirm` nativos en vez de un modal propio — consistente con mantener esta feature simple. Antes "Limpiar horario" era un botón visible con el mismo peso que "+ Nueva opción"; ahora es una acción destructiva escondida en el menú.
 
-"Limpiar todo el periodo" → `clearPeriodoSchedule()` del store, con `window.confirm` previo. Resetea **todo el periodo activo**: vuelve a un solo horario "Opción A" vacío y borra `manualCourseIdsByPeriodo` de ese periodo — no toca otros periodos. Existe porque `scheduleStore` es independiente de `curriculumStore` (ver `src/store/CLAUDE.md`): cambiar de plan/generación nunca limpia el horario por sí solo, así que esta es la vía manual para "empezar de cero" después de cambiar de plan.
+"Limpiar todo el periodo" → `clearPeriodoSchedule()` del store, con `window.confirm` previo. Resetea **todo el periodo activo**: vuelve a una sola "Opción 1" vacía y borra las buscadas y los grupos quitados de ese periodo — no toca otros periodos ni "Este semestre". Existe porque `scheduleStore` es independiente de `curriculumStore` (ver `src/store/CLAUDE.md`): cambiar de plan/generación nunca limpia el horario por sí solo, así que esta es la vía manual para "empezar de cero" después de cambiar de plan.
 
 ## `coursePalette.ts`
 
@@ -107,52 +117,36 @@ Botón "Reporta un problema" que abre un modal (tipo de problema, clave de mater
 
 Vive en el header de `App.tsx` (a la derecha, junto al chip del plan), no en el sidebar de `ScheduleTab` — así queda accesible sin importar en qué pestaña estés. No depende de ningún store ni prop, así que el montaje es independiente de la pestaña activa. El botón que lo abre es discreto (`btnGhost` con ícono de bandera; el texto "Reportar problema" solo aparece desde `sm:`) — antes era un botón relleno rojizo que competía como acción principal. El contenido del modal no se rediseñó.
 
-## Cómo se llenan los datos: scraper automático (`horarios_scraper.py`, raíz del repo)
+## Cómo se llenan los datos: `horarios_scraper.py` (raíz del repo)
 
-ITACA (`serviciosalumnos.itam.mx/b9prod/edsup/BWZKSENP.P_MenuServNoPers`; hasta nov 2026 era `itaca2.itam.mx:8443`, que ya no existe) es un portal Banner público — "Servicios no personalizados" **no requiere login**. El formulario real de búsqueda (confirmado inspeccionando el HTML crudo, no visible vía herramientas que renderizan a Markdown) es:
+La fuente es la página oficial de Dirección Escolar (`https://sites.google.com/view/direccionescolaritam/servicios-escolares`), un Google Sites. El buscador de horarios viene embebido en un atributo `data-code`, con los datos como JSON comprimido (zlib + base64). Un solo GET, nunca se ejecuta el JS, solo stdlib. Fuentes anteriores: ITACA (hasta nov-2026) y horariositam.com (hasta dic-2026, se quedó atrás respecto a la oficial).
 
-```html
-<form action="BWZKSENP.P_Horarios2" method="POST">
-  <input type="hidden" name="s" value="3077" />
-  <select name="txt_materia">
-    <option>ACT-11300-CALCULO ACTUARIAL I</option>
-    ...
-  </select>
-</form>
-```
-
-- El menú (`P_MenuServNoPers`) lista varios periodos LICENCIATURA a la vez (ej. PRIMAVERA/VERANO/OTOÑO del mismo año), cada uno con su propio código `s=`. **Los códigos cambian cada semestre sin patrón fijo** (se van agregando incrementalmente a lo largo del año) — por eso el scraper los descubre leyendo el menú en cada corrida en vez de tenerlos fijos.
-- Las materias en `P_Horarios1?s=...` están organizadas por **departamento** (ADM, MAT, ACT, ...), no por carrera — como los `courseId` de `jsonPEs/` ya usan claves de departamento, scrapear todas las materias de un periodo cubre automáticamente todas las carreras.
-- Por cada materia se hace `POST` a `P_Horarios2` con `s` + `txt_materia` (el texto exacto de la opción) y se parsea la tabla de resultados (columnas `DEPTO.`, `CLAVE`, `GRUPO`, `CRN`, `TEORÍA O LABORATORIO`, `NOMBRE`, `PROF.`, `CRÉDITOS`, `HORARIO`, `DÍAS`, `SALÓN`, `CAMPUS`, `COMENTARIOS` — solo se usan las que mapean a `ScheduleGroup`).
-- `courseId` = `DEPTO-CLAVE` (ej. `ACT-11300`).
+- **El dataset se reconoce por su forma** (filas de 9 columnas con lista de sesiones), no por el nombre de la variable: la misma página trae exámenes finales y otros datos. Si no hay exactamente uno, falla.
+- **Periodo** del título "Horarios {Temporada} {Año}"; `scrapedAt` de "Información al {fecha}" (mediodía UTC), no de la hora de la corrida.
+- **Solo publica el periodo vigente.** Los periodos anteriores se conservan como JSON ya generados; `index.json` se actualiza por slug, ordenado por año y temporada (el último es el default de la UI).
+- **`crn` es el NRC.** Los periodos viejos conservan su CRN de ITACA.
+- **Una fila por sesión y profesor** (" / " separa profesores). Los labs ya vienen como otra sesión del mismo grupo. El salón de la sesión manda sobre el del grupo; la nota "Aulas PF" se anexa al salón. No hay `campus`.
+- **Grupos sin horario** se omiten con un `AVISO` en stderr.
+- **Horarios guardados por número de grupo:** Primavera 2027 se publicó un tiempo sin CRN. `src/algorithms/nrcRemap.ts` los convierte a NRC al rehidratar el store (idempotente; también pasa `X-LAB` a `X`).
+- **Guard:** termina con error y sin escribir nada si cambia el formato, hay menos de `MIN_GRUPOS` grupos o caen más de `MAX_CAIDA_PCT`% contra el JSON existente del mismo periodo. Existe porque un scraper anterior commiteó 91 de 522 materias durante la caída de ITACA.
 
 ### Output: `jsonHorarios/`
 
-- Un JSON por periodo: `jsonHorarios/{slug}.json`, forma `Record<courseId, Omit<ScheduleGroup, 'courseId'>[]>` (el `courseId` se inyecta al cargar, en `src/data/horariosLoader.ts`, igual que antes hacía `ScheduleTab` a mano).
-- Manifiesto `jsonHorarios/index.json`: `HorarioPeriodo[]` — `{ slug, label, sCode, scrapedAt, materiasConGrupos }`, en el orden en que aparecen en el menú (el último de la lista es el "último publicado", que es el default de la UI). Un periodo provisional lleva además `provisional: true` y `fuente: { nombre, url }`.
+- Un JSON por periodo: `jsonHorarios/{slug}.json`, forma `Record<courseId, Omit<ScheduleGroup, 'courseId'>[]>` (el `courseId` se inyecta al cargar, en `src/data/horariosLoader.ts`).
+- Manifiesto `jsonHorarios/index.json`: `HorarioPeriodo[]` — `{ slug, label, sCode, scrapedAt, materiasConGrupos, sinCrn? }`. `sCode` era el código de periodo de ITACA; vacío con la fuente actual. `sinCrn` ya no lo escribe el scraper; el frontend aún lo soporta.
 
-### Protecciones del scraper
+### Output: `jsonExamenes/`
 
-- **Corrida incompleta**: si un periodo trae 0 materias o menos de la mitad (`MIN_FRACCION_MATERIAS`) de las que ya había, no se reemplaza y se conserva su entrada anterior. `scrape_periodo` se salta las materias cuyo request falla, así que un servidor a medias podía pisar datos buenos.
-- **Periodo provisional**: se conserva en el índice (al final) mientras el ITAM no lo publique; cuando lo publica, el mismo slug se sobrescribe con los datos oficiales y pierde `provisional`/`fuente`.
-- Pruebas sin red: `test_horarios_scraper.py`.
-
-### Periodos provisionales (`scripts/importar_horarios.mjs`)
-
-En nov-dic 2026 los servicios del ITAM se cayeron. Al 20 dic la dirección nueva ya respondía, pero sus páginas públicas de horarios daban 404 (el procedimiento `BWZKSENP` no está habilitado). Primavera 2027 se importó **una vez, a mano** de `horariositam.com` (datos del 7 dic; 551 materias, 1,041 grupos), que el jefe de DataLab propuso como fuente. **Antes de publicar, confirmar que se tiene el permiso del dueño de ese sitio.**
-
-- El archivo es JavaScript ajeno: se lee como texto y se extraen valores con `JSON.parse`, nunca se ejecuta. No se importan las calificaciones de MisProfesores que también trae.
-- **No trae CRN.** El importador pone `crn: "SIN-CRN-{grupo}"` como identificador interno (`src/algorithms/provisionalCrn.ts`), así `groupByCrn`, el auto-completar y el store funcionan igual. **Nunca se le muestra al alumno**: usar `isProvisionalCrn`/`crnLabel` en cualquier lugar nuevo que pinte un CRN. En pantalla: aviso en la barra lateral, "Datos provisionales al…", "Copiar grupos" (copia `MAT-14101-001`) en vez de "Copiar CRNs", y columna "Grupo (sin CRN)" en el Excel.
-- La fuente separa laboratorios (`COM-11114-LAB`, grupo `001L`); el importador los regresa a su materia y grupo.
-- Cuando llegan los datos oficiales, `reconcileSchedules` cambia cada `SIN-CRN-{grupo}` guardado por el CRN real del mismo número de grupo; si el grupo ya no existe, la materia queda sin grupo.
-- El importador se niega a reemplazar un periodo que ya tenga datos oficiales.
+El mismo scraper lee el dataset de exámenes (filas de 8 columnas con `days`) y el periodo de "Exámenes finales {Temporada} {Año}". Si falla, solo imprime `AVISO` y conserva el archivo anterior.
 
 ### Automatización
 
-`.github/workflows/scrape-horarios.yml` corre el scraper diario (cron) + `workflow_dispatch` manual. Si `jsonHorarios/` cambió, commitea directo a `main` con identidad `github-actions[bot]` — ese push **no** dispara `deploy.yml` (GitHub ignora los pushes hechos con `GITHUB_TOKEN`): la página se republica hasta el siguiente merge de una persona o corriendo `deploy.yml` a mano.
+`.github/workflows/scrape-horarios.yml` corre diario (cron) + `workflow_dispatch`. Si `jsonHorarios/` o `jsonExamenes/` cambiaron, commitea a `main` con `github-actions[bot]` y después dispara `deploy.yml` con `gh workflow run`: un push hecho con `GITHUB_TOKEN` **no** dispara workflows `on: push`, así que sin ese paso Pages no se republica.
 
 ### Correr manualmente
 
 ```bash
-python horarios_scraper.py   # auto-instala requests + beautifulsoup4 si faltan
+python horarios_scraper.py                     # descarga
+python horarios_scraper.py --archivo pagina.html  # usa una copia local
+python -m pytest test_horarios_scraper.py      # tests, sin red
 ```

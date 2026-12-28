@@ -1,11 +1,14 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import type { AutoPrefs, ScheduleState, SavedSchedule, SelectedGroups } from '../types/schedule'
+import type { AutoPrefs, ScheduleData, ScheduleState, SavedSchedule, SelectedGroups } from '../types/schedule'
 import { autoAssignSchedule, completeSchedule } from '../algorithms/scheduleAssign'
 import { prefsToScoring } from '../algorithms/schedulePrefs'
-import { reconcileExcluded, reconcileSchedules, resolvePeriodo } from '../algorithms/provisionalCrn'
 import { withoutExcluded } from '../algorithms/excludedGroups'
+import { computeEnrollment } from '../algorithms/enrollment'
 import { defaultPeriodoSlug, horarioPeriodos, loadHorariosForPeriodo } from '../data/horariosLoader'
+import { resolvePeriodoInicial } from '../algorithms/periodoInicial'
+import { PERIODO_GUARDADO_POR_GRUPO, remapToNrc } from '../algorithms/nrcRemap'
+import { acceptChanges, syncSeen } from '../algorithms/scheduleChanges'
 
 const genId = () => Math.random().toString(36).slice(2, 10)
 
@@ -16,25 +19,110 @@ export const DEFAULT_AUTO_PREFS: AutoPrefs = {
   timeRange: { enabled: false, importance: 50, start: 9 * 60, end: 14 * 60 },
 }
 
+const OPCION_RE = /^Opción (\d+)$/
 
-function defaultSchedule(name = 'Opción A'): SavedSchedule {
+/** "Opción N" con N = mayor número existente + 1 (no la cantidad: borrar una no debe repetir nombres). */
+export function nextOpcionName(schedules: SavedSchedule[]): string {
+  const max = schedules.reduce((m, s) => {
+    const n = OPCION_RE.exec(s.name)
+    return n ? Math.max(m, Number(n[1])) : m
+  }, 0)
+  return `Opción ${max + 1}`
+}
+
+function defaultSchedule(name = 'Opción 1'): SavedSchedule {
   return { id: genId(), name, selectedGroups: {} }
 }
 
-function ensureSchedules(
+type PersistedSelections = Pick<
+  ScheduleState,
+  'schedulesByPeriodo' | 'manualCourseIdsByPeriodo' | 'llevandoPeriodo' | 'llevandoSelectedGroups' | 'llevandoManualIds'
+>
+
+/** Convierte a NRC las Opciones y Llevando del periodo que se guardó por número de grupo. */
+export function remapSavedSelections(state: PersistedSelections, data: ScheduleData): PersistedSelections {
+  const slug = PERIODO_GUARDADO_POR_GRUPO
+  const schedules = state.schedulesByPeriodo[slug]
+  const manual = state.manualCourseIdsByPeriodo?.[slug]
+  const llevando =
+    state.llevandoPeriodo === slug
+      ? remapToNrc(state.llevandoSelectedGroups ?? {}, state.llevandoManualIds ?? [], data)
+      : null
+  return {
+    schedulesByPeriodo: schedules
+      ? {
+          ...state.schedulesByPeriodo,
+          [slug]: schedules.map((s) => ({ ...s, selectedGroups: remapToNrc(s.selectedGroups, [], data).selected })),
+        }
+      : state.schedulesByPeriodo,
+    manualCourseIdsByPeriodo: manual
+      ? { ...state.manualCourseIdsByPeriodo, [slug]: remapToNrc({}, manual, data).manualIds }
+      : state.manualCourseIdsByPeriodo,
+    llevandoPeriodo: state.llevandoPeriodo,
+    llevandoSelectedGroups: llevando ? llevando.selected : state.llevandoSelectedGroups,
+    llevandoManualIds: llevando ? llevando.manualIds : state.llevandoManualIds,
+  }
+}
+
+/** Todo periodo tiene al menos una Opción y un activo válido (por defecto la primera). */
+export function ensureSchedules(
   schedulesByPeriodo: Record<string, SavedSchedule[]>,
   activeScheduleIdByPeriodo: Record<string, string>,
   periodo: string,
 ): { schedules: SavedSchedule[]; activeId: string } {
-  let schedules = schedulesByPeriodo[periodo]
-  if (!schedules || schedules.length === 0) {
-    schedules = [defaultSchedule()]
-  }
+  let schedules = schedulesByPeriodo[periodo] ?? []
+  if (schedules.length === 0) schedules = [defaultSchedule()]
+
   let activeId = activeScheduleIdByPeriodo[periodo]
-  if (!activeId || !schedules.some((s) => s.id === activeId)) {
-    activeId = schedules[0].id
-  }
+  if (!activeId || !schedules.some((s) => s.id === activeId)) activeId = schedules[0].id
   return { schedules, activeId }
+}
+
+interface LegacyScheduleState {
+  schedulesByPeriodo?: Record<string, Array<SavedSchedule & { kind?: string }>>
+  manualLlevandoIdsByPeriodo?: Record<string, string[]>
+  [key: string]: unknown
+}
+
+/**
+ * Estado v0 → v1. Antes cada periodo traía su propia pestaña Llevando; ahora Llevando es
+ * una sola, con periodo propio. Se queda la del periodo más reciente que tenga grupos
+ * elegidos (si ninguno, el que tenga buscadas); las demás se descartan. Las Opciones
+ * "Opción A/B/…" que conservan el nombre por defecto pasan a "Opción 1/2/…".
+ * `orderedSlugs` va del más viejo al más nuevo.
+ */
+export function migrateScheduleState(old: LegacyScheduleState, orderedSlugs: string[]) {
+  const legacy = old.schedulesByPeriodo ?? {}
+  const manual = old.manualLlevandoIdsByPeriodo ?? {}
+  const rank = (slug: string) => orderedSlugs.indexOf(slug)
+  const newest = (slugs: string[]) => [...slugs].sort((a, b) => rank(b) - rank(a))[0] ?? null
+
+  const withGroups = Object.keys(legacy).filter((slug) => {
+    const l = legacy[slug].find((s) => s.kind === 'llevando')
+    return l && Object.keys(l.selectedGroups).length > 0
+  })
+  const withManual = Object.keys(manual).filter((slug) => (manual[slug] ?? []).length > 0)
+  const llevandoPeriodo = newest(withGroups) ?? newest(withManual)
+
+  const schedulesByPeriodo: Record<string, SavedSchedule[]> = {}
+  for (const [slug, list] of Object.entries(legacy)) {
+    schedulesByPeriodo[slug] = list
+      .filter((s) => s.kind !== 'llevando')
+      .map(({ kind: _kind, ...s }) => {
+        const m = /^Opción ([A-Z])$/.exec(s.name)
+        return m ? { ...s, name: `Opción ${m[1].charCodeAt(0) - 64}` } : s
+      })
+  }
+
+  const llevandoSchedule = llevandoPeriodo ? legacy[llevandoPeriodo]?.find((s) => s.kind === 'llevando') : undefined
+  const { manualLlevandoIdsByPeriodo: _m, ...rest } = old
+  return {
+    ...rest,
+    schedulesByPeriodo,
+    llevandoPeriodo,
+    llevandoSelectedGroups: llevandoSchedule?.selectedGroups ?? {},
+    llevandoManualIds: llevandoPeriodo ? (manual[llevandoPeriodo] ?? []) : [],
+  }
 }
 
 export const useScheduleStore = create<ScheduleState>()(
@@ -54,7 +142,6 @@ export const useScheduleStore = create<ScheduleState>()(
 
       return {
         selectedPeriodo: null,
-        latestPeriodoSeen: null,
         groupsByCourse: {},
         selectedGroups: {},
         schedulesByPeriodo: {},
@@ -62,23 +149,41 @@ export const useScheduleStore = create<ScheduleState>()(
         manualCourseIdsByPeriodo: {},
         excludedGroupsByPeriodo: {},
         autoPrefs: DEFAULT_AUTO_PREFS,
+        llevandoPeriodo: null,
+        llevandoGroupsByCourse: {},
+        llevandoSelectedGroups: {},
+        llevandoManualIds: [],
+        seenByPeriodo: {},
+
+        registrarVistos: () => {
+          const { schedulesByPeriodo, llevandoPeriodo, llevandoSelectedGroups, seenByPeriodo } = get()
+          const slugs = new Set([...Object.keys(schedulesByPeriodo), ...(llevandoPeriodo ? [llevandoPeriodo] : [])])
+          const next = { ...seenByPeriodo }
+          for (const slug of slugs) {
+            const selections = [
+              ...(schedulesByPeriodo[slug] ?? []).flatMap((s) => Object.entries(s.selectedGroups)),
+              ...(slug === llevandoPeriodo ? Object.entries(llevandoSelectedGroups) : []),
+            ]
+            next[slug] = syncSeen(seenByPeriodo[slug] ?? {}, selections, loadHorariosForPeriodo(slug))
+          }
+          set({ seenByPeriodo: next })
+        },
+
+        aceptarCambios: (periodo, selections) => {
+          const { seenByPeriodo } = get()
+          const seen = acceptChanges(seenByPeriodo[periodo] ?? {}, selections, loadHorariosForPeriodo(periodo))
+          set({ seenByPeriodo: { ...seenByPeriodo, [periodo]: seen } })
+        },
 
         setPeriodo: (slug) => {
-          const { schedulesByPeriodo, activeScheduleIdByPeriodo, excludedGroupsByPeriodo } = get()
-          const groupsByCourse = loadHorariosForPeriodo(slug)
-          const ensured = ensureSchedules(schedulesByPeriodo, activeScheduleIdByPeriodo, slug)
-          const activeId = ensured.activeId
-          const schedules = reconcileSchedules(ensured.schedules, groupsByCourse)
+          const { schedulesByPeriodo, activeScheduleIdByPeriodo } = get()
+          const { schedules, activeId } = ensureSchedules(schedulesByPeriodo, activeScheduleIdByPeriodo, slug)
           const active = schedules.find((s) => s.id === activeId)!
           set({
             selectedPeriodo: slug,
-            groupsByCourse,
+            groupsByCourse: loadHorariosForPeriodo(slug),
             schedulesByPeriodo: { ...schedulesByPeriodo, [slug]: schedules },
             activeScheduleIdByPeriodo: { ...activeScheduleIdByPeriodo, [slug]: activeId },
-            excludedGroupsByPeriodo: {
-              ...excludedGroupsByPeriodo,
-              [slug]: reconcileExcluded(excludedGroupsByPeriodo[slug] ?? {}, groupsByCourse),
-            },
             selectedGroups: active.selectedGroups,
           })
         },
@@ -127,6 +232,8 @@ export const useScheduleStore = create<ScheduleState>()(
           set({ excludedGroupsByPeriodo: { ...excludedGroupsByPeriodo, [selectedPeriodo]: {} } })
         },
 
+        setAutoPrefs: (prefs) => set({ autoPrefs: prefs }),
+
         autoAssign: (courseIds, options) => {
           const {
             selectedPeriodo,
@@ -153,8 +260,6 @@ export const useScheduleStore = create<ScheduleState>()(
             completeSchedule(subset, selectedGroups, active?.handPicked ?? {}, scoring),
           )
         },
-
-        setAutoPrefs: (prefs) => set({ autoPrefs: prefs }),
 
         restoreSelectedGroups: (groups) => {
           const { selectedPeriodo } = get()
@@ -196,8 +301,11 @@ export const useScheduleStore = create<ScheduleState>()(
             excludedGroupsByPeriodo: {},
             selectedGroups: {},
             autoPrefs: DEFAULT_AUTO_PREFS,
+            llevandoSelectedGroups: {},
+            llevandoManualIds: [],
+            seenByPeriodo: {},
           })
-          // Recrea el "Opción A" vacío del periodo actual (invariante: siempre hay al menos uno).
+          // Recrea la "Opción 1" vacía del periodo actual (invariante: siempre hay al menos una).
           if (selectedPeriodo) get().setPeriodo(selectedPeriodo)
         },
 
@@ -205,10 +313,9 @@ export const useScheduleStore = create<ScheduleState>()(
           const { selectedPeriodo, schedulesByPeriodo, activeScheduleIdByPeriodo } = get()
           if (!selectedPeriodo) return
           const schedules = schedulesByPeriodo[selectedPeriodo] ?? []
-          const schedule = defaultSchedule(name?.trim() || `Opción ${schedules.length + 1}`)
-          const nextSchedules = [...schedules, schedule]
+          const schedule = defaultSchedule(name?.trim() || nextOpcionName(schedules))
           set({
-            schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: nextSchedules },
+            schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: [...schedules, schedule] },
             activeScheduleIdByPeriodo: { ...activeScheduleIdByPeriodo, [selectedPeriodo]: schedule.id },
             selectedGroups: schedule.selectedGroups,
           })
@@ -227,14 +334,16 @@ export const useScheduleStore = create<ScheduleState>()(
           const { selectedPeriodo, schedulesByPeriodo, activeScheduleIdByPeriodo } = get()
           if (!selectedPeriodo) return
           const schedules = schedulesByPeriodo[selectedPeriodo] ?? []
-          if (schedules.length <= 1) return
+          // Siempre debe quedar al menos una Opción.
+          if (!schedules.some((s) => s.id === id) || schedules.length <= 1) return
           const nextSchedules = schedules.filter((s) => s.id !== id)
           const wasActive = activeScheduleIdByPeriodo[selectedPeriodo] === id
-          const nextActiveId = wasActive ? nextSchedules[0].id : activeScheduleIdByPeriodo[selectedPeriodo]
+          const first = nextSchedules[0]
+          const nextActiveId = wasActive ? first.id : activeScheduleIdByPeriodo[selectedPeriodo]
           set({
             schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: nextSchedules },
             activeScheduleIdByPeriodo: { ...activeScheduleIdByPeriodo, [selectedPeriodo]: nextActiveId },
-            ...(wasActive ? { selectedGroups: nextSchedules[0].selectedGroups } : {}),
+            ...(wasActive ? { selectedGroups: first.selectedGroups } : {}),
           })
         },
 
@@ -250,9 +359,8 @@ export const useScheduleStore = create<ScheduleState>()(
             selectedGroups: { ...source.selectedGroups },
             handPicked: { ...source.handPicked },
           }
-          const nextSchedules = [...schedules, copy]
           set({
-            schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: nextSchedules },
+            schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: [...schedules, copy] },
             activeScheduleIdByPeriodo: { ...activeScheduleIdByPeriodo, [selectedPeriodo]: copy.id },
             selectedGroups: copy.selectedGroups,
           })
@@ -274,12 +382,7 @@ export const useScheduleStore = create<ScheduleState>()(
           if (!selectedPeriodo) return
           const current = manualCourseIdsByPeriodo[selectedPeriodo] ?? []
           if (current.includes(courseId)) return
-          set({
-            manualCourseIdsByPeriodo: {
-              ...manualCourseIdsByPeriodo,
-              [selectedPeriodo]: [...current, courseId],
-            },
-          })
+          set({ manualCourseIdsByPeriodo: { ...manualCourseIdsByPeriodo, [selectedPeriodo]: [...current, courseId] } })
         },
 
         removeManualCourse: (courseId) => {
@@ -294,55 +397,129 @@ export const useScheduleStore = create<ScheduleState>()(
           })
           get().clearGroup(courseId)
         },
+
+        // --- Llevando ---
+
+        setPeriodoLlevando: (slug) => {
+          if (slug === get().llevandoPeriodo) return
+          // Los CRN cambian de un periodo a otro: los grupos elegidos no se pueden conservar.
+          set({
+            llevandoPeriodo: slug,
+            llevandoGroupsByCourse: loadHorariosForPeriodo(slug),
+            llevandoSelectedGroups: {},
+          })
+        },
+
+        selectLlevandoGroup: (courseId, crn) => {
+          set((s) => ({ llevandoSelectedGroups: { ...s.llevandoSelectedGroups, [courseId]: crn } }))
+        },
+
+        clearLlevandoGroup: (courseId) => {
+          set((s) => {
+            const next = { ...s.llevandoSelectedGroups }
+            delete next[courseId]
+            return { llevandoSelectedGroups: next }
+          })
+        },
+
+        addLlevandoManual: (courseId) => {
+          set((s) => (s.llevandoManualIds.includes(courseId) ? s : { llevandoManualIds: [...s.llevandoManualIds, courseId] }))
+        },
+
+        removeLlevandoManual: (courseId) => {
+          set((s) => ({ llevandoManualIds: s.llevandoManualIds.filter((id) => id !== courseId) }))
+          get().clearLlevandoGroup(courseId)
+        },
+
+        copyToLlevando: (sourceId, planCourseIds) => {
+          const { selectedPeriodo, schedulesByPeriodo, groupsByCourse, llevandoPeriodo, llevandoSelectedGroups, llevandoManualIds } = get()
+          if (!selectedPeriodo) return
+          const source = (schedulesByPeriodo[selectedPeriodo] ?? []).find((s) => s.id === sourceId)
+          if (!source) return
+
+          // Mismo periodo: se fusiona con lo que Llevando ya tenía. Periodo distinto: los CRN no
+          // son comparables, así que Llevando pasa a este periodo y se reemplaza por completo.
+          const samePeriodo = llevandoPeriodo === selectedPeriodo
+          const enrollment = computeEnrollment(
+            source.selectedGroups,
+            new Set(planCourseIds),
+            groupsByCourse,
+            samePeriodo ? llevandoSelectedGroups : {},
+            samePeriodo ? llevandoManualIds : [],
+          )
+          set({
+            llevandoPeriodo: selectedPeriodo,
+            llevandoGroupsByCourse: groupsByCourse,
+            llevandoSelectedGroups: enrollment.nextGroups,
+            llevandoManualIds: samePeriodo ? [...llevandoManualIds, ...enrollment.manualCourses] : enrollment.manualCourses,
+          })
+        },
       }
     },
     {
       name: 'grafitam-schedule',
+      version: 1,
       storage: createJSONStorage(() => localStorage),
+      migrate: (persisted, version) =>
+        (version < 1
+          ? migrateScheduleState(persisted as LegacyScheduleState, horarioPeriodos.map((p) => p.slug))
+          : persisted) as ScheduleState,
       partialize: (state) => ({
         selectedPeriodo: state.selectedPeriodo,
-        latestPeriodoSeen: state.latestPeriodoSeen,
+        defaultPeriodoVisto: state.defaultPeriodoVisto,
         schedulesByPeriodo: state.schedulesByPeriodo,
         activeScheduleIdByPeriodo: state.activeScheduleIdByPeriodo,
         manualCourseIdsByPeriodo: state.manualCourseIdsByPeriodo,
         excludedGroupsByPeriodo: state.excludedGroupsByPeriodo,
         autoPrefs: state.autoPrefs,
+        llevandoPeriodo: state.llevandoPeriodo,
+        llevandoSelectedGroups: state.llevandoSelectedGroups,
+        llevandoManualIds: state.llevandoManualIds,
+        seenByPeriodo: state.seenByPeriodo,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return
         // Datos guardados antes de existir las preferencias (o con una forma vieja): completar con los defaults.
-        const saved = state.autoPrefs as Partial<AutoPrefs> | undefined
+        const savedPrefs = state.autoPrefs as Partial<AutoPrefs> | undefined
         state.autoPrefs = {
-          fewerDays: { ...DEFAULT_AUTO_PREFS.fewerDays, ...saved?.fewerDays },
-          noGaps: { ...DEFAULT_AUTO_PREFS.noGaps, ...saved?.noGaps },
-          timeRange: { ...DEFAULT_AUTO_PREFS.timeRange, ...saved?.timeRange },
+          fewerDays: { ...DEFAULT_AUTO_PREFS.fewerDays, ...savedPrefs?.fewerDays },
+          noGaps: { ...DEFAULT_AUTO_PREFS.noGaps, ...savedPrefs?.noGaps },
+          timeRange: { ...DEFAULT_AUTO_PREFS.timeRange, ...savedPrefs?.timeRange },
         }
-        const slug = resolvePeriodo(
-          state.selectedPeriodo,
-          state.latestPeriodoSeen,
-          horarioPeriodos.map((p) => p.slug),
-        )
+        state.excludedGroupsByPeriodo = state.excludedGroupsByPeriodo ?? {}
+        Object.assign(state, remapSavedSelections(state, loadHorariosForPeriodo(PERIODO_GUARDADO_POR_GRUPO)))
+        const slugs = horarioPeriodos.map((p) => p.slug)
+        const slug = resolvePeriodoInicial(state.selectedPeriodo, state.defaultPeriodoVisto, slugs)
+        state.defaultPeriodoVisto = defaultPeriodoSlug() ?? undefined
         state.selectedPeriodo = slug
-        state.latestPeriodoSeen = defaultPeriodoSlug()
         state.groupsByCourse = slug ? loadHorariosForPeriodo(slug) : {}
         if (slug) {
-          const { schedules: saved, activeId } = ensureSchedules(
-            state.schedulesByPeriodo,
-            state.activeScheduleIdByPeriodo,
-            slug,
-          )
-          const schedules = reconcileSchedules(saved, state.groupsByCourse)
+          const { schedules, activeId } = ensureSchedules(state.schedulesByPeriodo, state.activeScheduleIdByPeriodo, slug)
           state.schedulesByPeriodo = { ...state.schedulesByPeriodo, [slug]: schedules }
           state.activeScheduleIdByPeriodo = { ...state.activeScheduleIdByPeriodo, [slug]: activeId }
-          state.excludedGroupsByPeriodo = {
-            ...state.excludedGroupsByPeriodo,
-            [slug]: reconcileExcluded(state.excludedGroupsByPeriodo[slug] ?? {}, state.groupsByCourse),
-          }
           state.selectedGroups = schedules.find((s) => s.id === activeId)?.selectedGroups ?? {}
         } else {
           state.selectedGroups = {}
         }
+
+        // Llevando es el semestre en curso: no salta solo al periodo nuevo; solo se
+        // reubica si el guardado ya no existe (o nunca se eligió).
+        const llevandoSlug =
+          state.llevandoPeriodo && slugs.includes(state.llevandoPeriodo) ? state.llevandoPeriodo : defaultPeriodoSlug()
+        if (llevandoSlug !== state.llevandoPeriodo) state.llevandoSelectedGroups = {}
+        state.llevandoPeriodo = llevandoSlug
+        state.llevandoGroupsByCourse = llevandoSlug ? loadHorariosForPeriodo(llevandoSlug) : {}
+        state.llevandoSelectedGroups = state.llevandoSelectedGroups ?? {}
+        state.llevandoManualIds = state.llevandoManualIds ?? []
       },
     },
   ),
 )
+
+// La referencia se guarda al abrir la app y cada vez que cambia una selección.
+useScheduleStore.getState().registrarVistos()
+useScheduleStore.subscribe((s, prev) => {
+  if (s.schedulesByPeriodo !== prev.schedulesByPeriodo || s.llevandoSelectedGroups !== prev.llevandoSelectedGroups) {
+    s.registrarVistos()
+  }
+})

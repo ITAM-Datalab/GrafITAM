@@ -14,6 +14,28 @@ body {
   @apply bg-canvas text-ink font-sans antialiased;
 }
 
+/* Alto de la app: el orden importa. Un navegador sin soporte de dvh descarta la segunda
+   declaración y se queda con 100vh. (Con utilidades de Tailwind, h-dvh salía antes que
+   h-screen en el CSS generado y h-screen ganaba.) */
+.app-root {
+  height: 100vh;
+  height: 100dvh;
+}
+
+@media (max-width: 767px) {
+  /* Controles de zoom del grafo: 44 px para el pulgar (por defecto son 26). */
+  .react-flow__controls-button {
+    width: 44px;
+    height: 44px;
+  }
+  .react-flow__controls-button svg {
+    width: 18px;
+    height: 18px;
+    max-width: none;
+    max-height: none;
+  }
+}
+
 /* Cormorant usa números "old-style" por defecto (el 0 parece una o): forzar los de altura completa. */
 .font-serif {
   font-variant-numeric: lining-nums;
@@ -28,18 +50,6 @@ body {
 }
 .react-flow__node.is-pinned > div {
   box-shadow: 0 0 0 3px #cc785c, 0 8px 20px rgba(20, 20, 19, 0.18);
-}
-
-/* En celular el recuadro de la materia fijada (CoursePanel) va abajo, a todo el ancho,
-   para no tapar el plan donde se dibuja la cadena. */
-@media (max-width: 767px) {
-  .react-flow .react-flow__panel.course-panel {
-    top: auto;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    margin: 12px;
-  }
 }
 
 /* Make React Flow canvas transparent so the app background shows through */

@@ -31,9 +31,10 @@ export default function ManualTab() {
           <p>
             El plan de estudios de tu carrera, como un grafo: cada materia es una tarjeta y las flechas muestran
             qué prerrequisitos necesita. Marca lo que ya cursaste, planea semestres futuros, y arma tu horario con
-            los grupos reales de cada periodo — usa las pestañas de arriba (<strong className="font-semibold">Plan
-            de estudios</strong> y <strong className="font-semibold">Planear horario</strong>) para moverte entre
-            las dos vistas.
+            los grupos reales de cada periodo — usa las pestañas <strong className="font-semibold">Plan
+            de estudios</strong>, <strong className="font-semibold">Este semestre</strong> y{' '}
+            <strong className="font-semibold">Planear horario</strong> para moverte entre ellas (en el celular están
+            abajo, como Plan, Semestre y Planear).
           </p>
         </Section>
 
@@ -42,22 +43,18 @@ export default function ManualTab() {
             En la pantalla de inicio hay dos buscadores: <strong className="font-semibold">Carrera</strong>, si
             estudias una sola licenciatura (ej. "actuaria"), y <strong className="font-semibold">Plan conjunto</strong>,
             si estudias dos licenciaturas a la vez (ej. "economía y ciencia política"). Puedes escribir también un
-            área de concentración o tu generación de ingreso (ej. "riesgos financieros" o "2019") y elegir tu plan de
-            la lista.
+            área de concentración, tu generación de ingreso o el código del plan (ej. "riesgos financieros", "2019" o
+            "CDA-B") y elegir tu plan de la lista.
           </p>
           <p>
-            Para cambiar de plan después, da clic en el nombre de tu carrera, arriba a la derecha. Ahí mismo, si
-            prefieres elegir por <strong className="font-semibold">programa</strong>,{' '}
-            <strong className="font-semibold">generación</strong> (letra) y{' '}
-            <strong className="font-semibold">área de concentración</strong> (ej. Actuaría, Economía), usa{' '}
-            <strong className="font-semibold">&quot;Prefiero elegir por código de plan&quot;</strong>.
+            Para cambiar de plan después, da clic en el nombre de tu carrera, arriba.
           </p>
           <p>
             Algunas carreras (Actuaría, Economía, Economía y Dirección Financiera, y Ciencia de Datos y Economía)
             tienen <strong className="font-semibold">áreas de concentración</strong>: la especialidad que eliges
             dentro de tu carrera, como Finanzas o Seguros. Al elegir una de esas carreras te preguntamos tu área. Los
             primeros semestres son iguales en todas las áreas, así que si todavía no la eliges puedes empezar con
-            cualquiera y cambiarla después (en el nombre de tu carrera, arriba a la derecha) sin perder lo que
+            cualquiera y cambiarla después (en el nombre de tu carrera, arriba) sin perder lo que
             marcaste en esos semestres.
           </p>
           <p>
@@ -69,16 +66,17 @@ export default function ManualTab() {
         <Section title='¿Qué hace "Resaltar las que ya puedo cursar"?'>
           <p>
             Al activarlo, las materias que ya puedes cursar — todos sus prerrequisitos están aprobados, y todavía
-            no la marcaste ni como aprobada ni como planeada — se resaltan con borde verde en el grafo. Útil para
-            ver de un vistazo qué opciones tienes para el próximo semestre.
+            no las marcaste — se resaltan con borde verde. Con borde verde punteado salen las que podrás meter si
+            pasas lo que estás llevando. Útil para ver de un vistazo qué opciones tienes para el próximo semestre.
           </p>
         </Section>
 
-        <Section title="¿Cómo marco una materia como aprobada o planeada?">
+        <Section title="¿Cómo marco una materia como aprobada, llevando o planeada?">
           <p>
-            Cada tarjeta tiene dos botones: <strong className="font-semibold">✓ Aprobada</strong> (ya la
-            cursaste) y <strong className="font-semibold">→ Planeada</strong> (la vas a cursar en un semestre
-            futuro). El color de la tarjeta cambia según su estado:
+            Cada tarjeta tiene tres botones: <strong className="font-semibold">✓ Aprobada</strong> (ya la
+            pasaste), <strong className="font-semibold">◐ Llevando</strong> (la estás cursando y todavía no tienes
+            calificación final) y <strong className="font-semibold">→ Planeada</strong> (la quieres meter en un
+            semestre futuro). El color de la tarjeta cambia según su estado:
           </p>
           <div className="space-y-1.5 pl-1">
             <StateRow
@@ -92,6 +90,16 @@ export default function ManualTab() {
               description='con "Resaltar las que ya puedo cursar" activado: ya puedes cursarla (sus prerrequisitos están aprobados).'
             />
             <StateRow
+              swatch={{ background: '#FCFAF8', border: '2px dashed #22C55E' }}
+              label="Disponible si pasas"
+              description="la puedes meter siempre que pases lo que estás llevando."
+            />
+            <StateRow
+              swatch={{ background: '#FCFAF8', border: '2px solid #5762D5' }}
+              label="Llevando"
+              description="la estás cursando, sin calificación final todavía."
+            />
+            <StateRow
               swatch={{ background: '#FCFAF8', border: '2px solid #8C5E58' }}
               label="Planeada"
               description="la vas a cursar más adelante."
@@ -99,7 +107,7 @@ export default function ManualTab() {
             <StateRow
               swatch={{ background: '#1E5E4B', border: 'none' }}
               label="Aprobada"
-              description="ya la cursaste."
+              description="ya la pasaste."
             />
             <StateRow
               swatch={{ background: '#FCFAF8', border: '2px dashed #8C5E58' }}
@@ -107,6 +115,11 @@ export default function ManualTab() {
               description="hay un problema con su planeación — ver siguiente sección."
             />
           </div>
+          <p>
+            Cuando te den calificaciones, <strong className="font-semibold">Aprobar las que llevo</strong> aprueba de
+            golpe todo lo que tengas en Llevando. Si reprobaste alguna, cámbiala antes a Planeada. Puedes dejarla
+            Planeada junto con la materia que le sigue, por si vas a meter solicitud de prerrequisitos.
+          </p>
         </Section>
 
         <Section title="¿Cómo veo los prerrequisitos de una materia?">
@@ -115,9 +128,14 @@ export default function ManualTab() {
             que desbloquea) y se atenúa el resto del grafo.
           </p>
           <p>
-            Para dejarla fija, haz clic en la tarjeta (en el celular, tócala): se abre un recuadro con lo que
+            Para dejarla fija, haz clic en la tarjeta: se abre un recuadro con lo que
             necesitas antes, lo que se lleva junto con ella y lo que desbloquea. Da clic en cualquiera de esas
             materias para ir a ella. Para quitarla, da clic en el fondo del plan, en la ✕ o presiona Esc.
+          </p>
+          <p>
+            <strong className="font-semibold">En el celular</strong> el plan se muestra como una lista por semestre
+            (con el botón <strong className="font-semibold">Grafo</strong> cambias al mapa). Toca una materia para
+            abrir su ficha: ahí ves sus prerrequisitos, correquisitos y lo que desbloquea, y la marcas.
           </p>
           <p>
             Arriba de cada columna dice de qué semestre es, cuántas materias tiene y cuántos créditos suman.
@@ -143,14 +161,10 @@ export default function ManualTab() {
             Marca con <strong className="font-semibold">→ Planeada</strong> las materias que vas a llevar y da clic
             en <strong className="font-semibold">Armar mi horario</strong>. En la pestaña{' '}
             <strong className="font-semibold">Planear horario</strong> verás esas materias con los grupos
-            del periodo (arriba se indica cuál es y la fecha de la última lectura). Si buscas una materia fuera de tu
-            plan (ej. una optativa libre), agrégala con el buscador.
-          </p>
-          <p>
-            Si arriba dice <strong className="font-semibold">&quot;Datos provisionales&quot;</strong>, los grupos
-            vienen de otra página porque la consulta del ITAM todavía no está disponible: no traen CRN y a algunos les
-            falta profesor o salón. Sirven para planear, pero confírmalos en el ITAM antes de inscribirte. Cuando
-            salgan los datos oficiales, tu horario se conserva y se le agregan los CRNs.
+            publicados por Dirección Escolar (arriba se indica el periodo y la fecha de los datos). Si buscas una
+            materia fuera de tu plan (ej. una optativa libre), agrégala con el buscador. También encuentra por
+            profesor: escribe su nombre y salen las materias que da ese periodo; al agregar una, sus grupos llevan la
+            etiqueta &quot;Tu profesor&quot;.
           </p>
           <p>
             Tu horario se muestra igual que en tu <strong className="font-semibold">tira de materias</strong> del
@@ -189,17 +203,42 @@ export default function ManualTab() {
           </p>
           <p>
             Abajo del calendario verás tus créditos, horas por semana y los CRNs listos para inscribirte:{' '}
-            <strong className="font-semibold">&quot;Copiar CRNs&quot;</strong> los copia todos de un jalón
-            (si el periodo es provisional, copia la clave y el grupo) y{' '}
+            <strong className="font-semibold">&quot;Copiar CRNs&quot;</strong> los copia todos de un jalón y{' '}
             <strong className="font-semibold">&quot;Descargar Excel&quot;</strong> exporta todas tus opciones
             guardadas, una por hoja.
           </p>
           <p>
-            Puedes guardar varias combinaciones ("Opción A", "+ Otra opción"... útil si un grupo se cierra y
+            Puedes guardar varias combinaciones ("Opción 1", "+ Otra opción"... útil si un grupo se cierra y
             necesitas rearmar sin perder la anterior). En el menú <strong className="font-semibold">⋯</strong> puedes
             renombrar, duplicar, eliminar o rehacer el horario desde cero, y{' '}
-            <strong className="font-semibold">&quot;Limpiar todo el periodo&quot;</strong> borra todos los horarios
-            guardados del periodo (no se puede deshacer) — es distinto de "Reiniciar plan", ver abajo.
+            <strong className="font-semibold">&quot;Limpiar todo el periodo&quot;</strong> borra todas las opciones
+            guardadas del periodo (no se puede deshacer; Este semestre no se toca) — es distinto de "Reiniciar plan",
+            ver abajo.
+          </p>
+        </Section>
+
+        <Section title='¿Para qué es "Este semestre"?'>
+          <p>
+            Es el horario del semestre que estás cursando: lista tus materias marcadas como Llevando y tiene su propio
+            periodo. Si ya te inscribiste con una de tus opciones, usa{' '}
+            <strong className="font-semibold">&quot;Llevar este horario&quot;</strong> en Planear horario: copia sus
+            grupos a Este semestre y marca esas materias como Llevando. La opción se queda como estaba.
+          </p>
+        </Section>
+
+        <Section title='¿Qué significa "Cambió tu horario"?'>
+          <p>
+            Que Dirección Escolar modificó un grupo que tenías elegido (hora, días, salón o profesor) o que ya no
+            aparece. El aviso muestra cómo estaba y cómo está ahora. &quot;Entendido&quot; lo quita; no cambia tu
+            selección.
+          </p>
+        </Section>
+
+        <Section title="¿Dónde veo mis exámenes finales?">
+          <p>
+            Debajo del horario, en Este semestre y en Planear horario, salen fecha, hora y salón de los grupos
+            elegidos, y se marca si dos caen al mismo tiempo. Solo aparecen en los periodos para los que Dirección
+            Escolar ya publicó el calendario de exámenes.
           </p>
         </Section>
 
@@ -220,8 +259,8 @@ export default function ManualTab() {
 
         <Section title='¿Qué hace "Reiniciar plan"?'>
           <p>
-            Está en el menú <strong className="font-semibold">⋯</strong> de la pestaña Plan de estudios. Borra
-            todas las aprobaciones y planeaciones del plan de estudios activo (no se puede deshacer). No afecta tu
+            Está en el menú <strong className="font-semibold">⋯</strong> de la pestaña Plan de estudios (en el
+            celular, dentro de Más). Borra todo lo que marcaste en el plan de estudios activo (no se puede deshacer). No afecta tu
             horario guardado — son independientes, así que si también quieres empezar de cero ahí, usa "Limpiar
             todo el periodo" en el menú ⋯ de Planear horario.
           </p>
@@ -229,7 +268,7 @@ export default function ManualTab() {
 
         <Section title="No encuentro mi materia, grupo o plan — ¿qué hago?">
           <p>
-            Usa el botón "Reportar problema" (arriba a la derecha), llena el formulario y da clic en
+            Usa el botón "Reportar problema" (arriba a la derecha; en el celular, dentro de Más), llena el formulario y da clic en
             "Enviar reporte": va directo a revisión, sin necesitar cuenta de Google ni de GitHub. Si el envío
             falla, aparece la opción de reportarlo por Google Form en su lugar.
           </p>
