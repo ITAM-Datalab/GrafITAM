@@ -67,6 +67,34 @@ for (const { program, letter, area } of allPlanMetas) {
   }
 }
 
+/**
+ * Por plan con áreas de concentración ("{programa}-{letra}"): cuántos semestres
+ * iniciales tienen exactamente las mismas materias en todas sus áreas (ej. ECO-I → 5:
+ * las 5 áreas son iguales del 1º al 5º y cambian desde el 6º). 0 si difieren desde el
+ * 1º. Se usa para explicarle al alumno qué tanto importa elegir el área ya.
+ */
+export const sharedSemestersByPlan: Record<string, number> = {}
+
+for (const [key, areas] of Object.entries(areasByPlan)) {
+  const [program, letter] = key.split('-')
+  const plans = areas.map((area) => rawModules[`/jsonPEs/2025_01/${buildPlanFilename(program, letter, area)}`])
+  if (plans.some((p) => !p)) continue
+  const coursesInSemester = (plan: RawPlan, sem: number) =>
+    Object.entries(plan)
+      .filter(([, c]) => c.semestre === sem)
+      .map(([id]) => id)
+      .sort()
+      .join(',')
+  const maxSem = Math.max(...plans.flatMap((p) => Object.values(p).map((c) => c.semestre)))
+  let shared = 0
+  for (let sem = 1; sem <= maxSem; sem++) {
+    const first = coursesInSemester(plans[0], sem)
+    if (!plans.every((p) => coursesInSemester(p, sem) === first)) break
+    shared = sem
+  }
+  sharedSemestersByPlan[key] = shared
+}
+
 export function loadPlanData(filename: string): PlanData {
   const key = `/jsonPEs/2025_01/${filename}`
   const raw = rawModules[key]

@@ -1,15 +1,31 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useCurriculumStore } from '../../store/curriculumStore'
 import { useScheduleStore } from '../../store/scheduleStore'
-import { groupsOverlap, groupByCrn, groupSessions } from '../../algorithms/scheduleOverlap'
 import { horarioPeriodos } from '../../data/horariosLoader'
+import { countExcluded } from '../../algorithms/excludedGroups'
+import { clashingCourses } from '../../algorithms/scheduleAssign'
 import { getCourseColor } from './coursePalette'
-import type { ScheduleGroup } from '../../types/schedule'
+import type { ScheduleGroup, SelectedGroups } from '../../types/schedule'
 import ScheduleCalendar from './ScheduleCalendar'
+import ScheduleTira from './ScheduleTira'
+import AutoPrefsPanel from './AutoPrefsPanel'
 import ScheduleOptionsBar from './ScheduleOptionsBar'
+import ScheduleSummary from './ScheduleSummary'
 import MateriaSearchBar from './MateriaSearchBar'
+import CourseGroupCard from './CourseGroupCard'
+import { formatPeriodoLabel, formatScrapedDate, toTitleCase } from './format'
+import { btnPrimary, btnSecondary, select } from '../ui/styles'
 
-export default function ScheduleTab() {
+interface Props {
+  onGoToPlan: () => void
+}
+
+interface Toast {
+  message: string
+  previous: SelectedGroups | null
+}
+
+export default function ScheduleTab({ onGoToPlan }: Props) {
   const planData = useCurriculumStore((s) => s.planData)
   const userState = useCurriculumStore((s) => s.userState)
 
@@ -23,14 +39,35 @@ export default function ScheduleTab() {
   const clearGroup = useScheduleStore((s) => s.clearGroup)
   const removeManualCourse = useScheduleStore((s) => s.removeManualCourse)
   const autoAssign = useScheduleStore((s) => s.autoAssign)
+  const excludedGroupsByPeriodo = useScheduleStore((s) => s.excludedGroupsByPeriodo)
+  const setExcludedGroups = useScheduleStore((s) => s.setExcludedGroups)
+  const includeAllGroups = useScheduleStore((s) => s.includeAllGroups)
+  const restoreSelectedGroups = useScheduleStore((s) => s.restoreSelectedGroups)
+
   const [downloading, setDownloading] = useState(false)
+  const [preview, setPreview] = useState<ScheduleGroup[] | null>(null)
+  // Apertura manual de tarjetas; sin entrada, solo se abre la primera materia sin grupo.
+  const [openOverride, setOpenOverride] = useState<Record<string, boolean>>({})
+  const [mobileView, setMobileView] = useState<'list' | 'calendar'>('list')
+  // Por defecto, el mismo formato que la tira de materias oficial de ITACA.
+  const [calendarView, setCalendarView] = useState<'tira' | 'calendario'>('tira')
+  const [toast, setToast] = useState<Toast | null>(null)
+
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 8000)
+    return () => clearTimeout(t)
+  }, [toast])
 
   const plannedCourseIds = useMemo(() => {
     if (!planData) return []
     return Object.keys(planData).filter((id) => userState[id]?.planeada)
   }, [planData, userState])
 
-  const manualCourseIds = selectedPeriodo ? (manualCourseIdsByPeriodo[selectedPeriodo] ?? []) : []
+  const manualCourseIds = useMemo(
+    () => (selectedPeriodo ? (manualCourseIdsByPeriodo[selectedPeriodo] ?? []) : []),
+    [selectedPeriodo, manualCourseIdsByPeriodo],
+  )
 
   const allTrackedCourseIds = useMemo(
     () => [...plannedCourseIds, ...manualCourseIds],
@@ -40,7 +77,8 @@ export default function ScheduleTab() {
   const courseNames = useMemo(() => {
     const names: Record<string, string> = {}
     for (const id of allTrackedCourseIds) {
-      names[id] = planData?.[id]?.nombre ?? groupsByCourse[id]?.[0]?.nombre ?? id
+      const itacaName = groupsByCourse[id]?.[0]?.nombre
+      names[id] = planData?.[id]?.nombre ?? (itacaName ? toTitleCase(itacaName) : id)
     }
     return names
   }, [planData, allTrackedCourseIds, groupsByCourse])
@@ -51,6 +89,26 @@ export default function ScheduleTab() {
       ([courseId, crn]) => groupsByCourse[courseId]?.filter((g) => g.crn === crn) ?? [],
     )
   }, [selectedGroups, groupsByCourse])
+
+  const rangeGroups = useMemo(
+    () => allTrackedCourseIds.flatMap((id) => groupsByCourse[id] ?? []),
+    [allTrackedCourseIds, groupsByCourse],
+  )
+
+  const excludedGroups = (selectedPeriodo && excludedGroupsByPeriodo[selectedPeriodo]) || {}
+  const excludedCount = countExcluded(groupsByCourse, excludedGroups, allTrackedCourseIds)
+
+  const coursesWithGroups = allTrackedCourseIds.filter((id) => (groupsByCourse[id]?.length ?? 0) > 0)
+  const assignedCount = coursesWithGroups.filter((id) => selectedGroups[id]).length
+  const firstUnassigned = coursesWithGroups.find((id) => !selectedGroups[id]) ?? null
+  const isExpanded = (id: string) => openOverride[id] ?? id === firstUnassigned
+
+  const hasClashes = useMemo(
+    () => clashingCourses(selectedGroupObjects.filter((g) => allTrackedCourseIds.includes(g.courseId))).size > 0,
+    [selectedGroupObjects, allTrackedCourseIds],
+  )
+
+  const periodo = horarioPeriodos.find((p) => p.slug === selectedPeriodo)
 
   const handleDownload = async () => {
     if (!selectedPeriodo) return
@@ -71,170 +129,310 @@ export default function ScheduleTab() {
     }
   }
 
+  const runAutoAssign = (fresh: boolean) => {
+    const previous = { ...selectedGroups }
+    const before = coursesWithGroups.filter((id) => previous[id]).length
+    autoAssign(allTrackedCourseIds, { fresh })
+    const next = useScheduleStore.getState().selectedGroups
+    const after = coursesWithGroups.filter((id) => next[id]).length
+    const missing = coursesWithGroups.length - after
+    const changed = JSON.stringify(previous) !== JSON.stringify(next)
+
+    const nameList = (ids: string[]) => ids.map((id) => courseNames[id]).join(', ')
+    const moved = coursesWithGroups.filter((id) => previous[id] && next[id] && previous[id] !== next[id])
+    const added = after - before
+    const parts: string[] = []
+    if (fresh)
+      parts.push(`Horario generado con tus preferencias: ${after} de ${coursesWithGroups.length} materias sin traslapes.`)
+    else {
+      if (moved.length > 0)
+        parts.push(
+          `Para que nada choque, cambió de grupo: ${moved
+            .map((id) => `${courseNames[id]} (ahora ${groupsByCourse[id].find((g) => g.crn === next[id])?.grupo})`)
+            .join(', ')}.`,
+        )
+      if (added > 0) parts.push(`Se ${added === 1 ? 'agregó 1 materia' : `agregaron ${added} materias`} sin traslapes.`)
+      if (parts.length === 0 && missing === 0) parts.push('Tu horario ya está completo y sin choques.')
+    }
+    if (missing > 0) parts.push(`No cupo sin traslape: ${nameList(coursesWithGroups.filter((id) => !next[id]))}.`)
+    // Si lo que falta es por grupos quitados, decir de qué materia para que el alumno pueda devolver alguno.
+    const limited = coursesWithGroups.filter((id) => !next[id] && excludedGroups[id]?.length)
+    if (limited.length > 0) parts.push(`Quitaste grupos de ${nameList(limited)}: prueba volver a usar alguno.`)
+    setOpenOverride({})
+    setToast({ message: parts.join(' '), previous: changed ? previous : null })
+  }
+
+  const focusCourse = (courseId: string) => {
+    setOpenOverride((prev) => ({ ...prev, [courseId]: true }))
+    setMobileView('list')
+    requestAnimationFrame(() => {
+      document.getElementById(`course-${courseId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
   if (!planData) {
     return (
-      <div className="flex items-center justify-center h-full opacity-40 text-itam-dark text-sm">
-        Selecciona un plan de estudios primero.
+      <div className="flex flex-col items-center justify-center h-full gap-4 px-6 text-center">
+        <p className="font-serif text-3xl text-ink">Primero, elige tu plan de estudios</p>
+        <p className="text-sm text-muted max-w-sm">Así sabremos qué materias te tocan este semestre.</p>
+        <button onClick={onGoToPlan} className={btnPrimary}>
+          Ir al plan de estudios
+        </button>
       </div>
     )
   }
 
   return (
-    <div className="flex flex-col md:flex-row h-full overflow-y-auto md:overflow-hidden">
-      <div className="w-full md:w-[420px] md:flex-shrink-0 overflow-visible md:overflow-y-auto border-b md:border-b-0 md:border-r border-itam-muted/40 bg-base-bone p-4">
-        {horarioPeriodos.length > 1 && (
-          <div className="mb-3">
-            <label className="block text-xs font-semibold mb-1 text-itam-dark">Periodo</label>
-            <select
-              value={selectedPeriodo ?? ''}
-              onChange={(e) => setPeriodo(e.target.value)}
-              className="w-full text-xs border border-itam-muted/50 rounded p-2"
-            >
-              {horarioPeriodos.map((p) => (
-                <option key={p.slug} value={p.slug}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+    <div className="relative flex flex-col h-full">
+      <div className="md:hidden flex gap-1 p-2 border-b border-hairline bg-canvas" role="tablist">
+        {(['list', 'calendar'] as const).map((view) => (
+          <button
+            key={view}
+            role="tab"
+            aria-selected={mobileView === view}
+            onClick={() => setMobileView(view)}
+            className={`flex-1 py-2 rounded-lg text-sm font-medium ${
+              mobileView === view ? 'bg-surface-card text-ink' : 'text-muted'
+            }`}
+          >
+            {view === 'list' ? `Materias (${assignedCount}/${coursesWithGroups.length})` : 'Calendario'}
+          </button>
+        ))}
+      </div>
 
-        <ScheduleOptionsBar />
-
-        <button
-          onClick={handleDownload}
-          disabled={downloading}
-          className="w-full mb-2 text-xs font-semibold rounded px-3 py-2 border disabled:opacity-50"
-          style={{ borderColor: '#1E5E4B', color: '#1E5E4B' }}
+      <div className="flex-1 flex min-h-0">
+        <aside
+          className={`${mobileView === 'list' ? 'flex' : 'hidden'} md:flex flex-col w-full md:w-[400px] flex-shrink-0 md:border-r border-hairline bg-surface-soft overflow-y-auto`}
         >
-          {downloading ? 'Generando...' : 'Descargar horario (Excel)'}
-        </button>
-
-        <button
-          onClick={() => autoAssign(allTrackedCourseIds)}
-          className="w-full mb-2 text-sm font-semibold rounded px-3 py-2"
-          style={{ background: '#1E5E4B', color: '#FCFAF8' }}
-        >
-          Auto-asignar horario sin traslapes
-        </button>
-
-        <MateriaSearchBar trackedCourseIds={allTrackedCourseIds} />
-
-        {allTrackedCourseIds.length === 0 && (
-          <p className="text-sm opacity-50 text-itam-dark">
-            No tienes materias marcadas como "Planeada" ni agregadas por búsqueda. Márcalas en la pestaña de
-            Plan de Estudios, o búscalas arriba (útil para optativas).
-          </p>
-        )}
-
-        {allTrackedCourseIds.map((courseId) => {
-          const course = planData?.[courseId]
-          const groups = groupsByCourse[courseId] ?? []
-          const selectedCrn = selectedGroups[courseId]
-          const color = getCourseColor(courseId, allTrackedCourseIds)
-          const isManual = manualCourseIds.includes(courseId)
-
-          return (
-            <div key={courseId} className="mb-4 pb-4 border-b border-itam-muted/30">
-              <div className="flex items-center gap-2 mb-2">
-                <span
-                  className="inline-block w-3 h-3 rounded-full flex-shrink-0"
-                  style={{ background: color.bg }}
-                  aria-hidden
-                />
-                <div className="flex-1">
-                  <div className="text-xs font-mono opacity-50">{courseId}</div>
-                  <div className="text-sm font-semibold text-itam-dark">{courseNames[courseId]}</div>
-                  {course && course.coreqGroup.length > 0 && (
-                    <div className="text-[10px] mt-0.5" style={{ color: '#8C5E58' }}>
-                      ⚭ Correquisito — llevar junto con{' '}
-                      {course.coreqGroup.map((id) => planData?.[id]?.nombre ?? id).join(', ')}
-                    </div>
-                  )}
-                  {isManual && (
-                    <div className="text-[10px] mt-0.5 opacity-60 text-itam-dark">
-                      Agregada por búsqueda (no está en el plan de estudios)
-                    </div>
-                  )}
-                </div>
-                {isManual && (
-                  <button
-                    onClick={() => removeManualCourse(courseId)}
-                    title="Quitar"
-                    className="text-xs opacity-60 hover:opacity-100 px-1"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-
-              {groups.length === 0 ? (
-                <p className="text-xs opacity-50 text-itam-dark">
-                  Sin grupos programados para este periodo — usa el botón de arriba si crees que falta.
-                </p>
+          <div className="flex-shrink-0 p-4 space-y-3.5 bg-canvas border-b border-hairline">
+            <div className="flex items-center justify-between gap-2">
+              {horarioPeriodos.length > 1 ? (
+                <select
+                  value={selectedPeriodo ?? ''}
+                  onChange={(e) => setPeriodo(e.target.value)}
+                  className={select}
+                  aria-label="Periodo"
+                >
+                  {horarioPeriodos.map((p) => (
+                    <option key={p.slug} value={p.slug}>
+                      {formatPeriodoLabel(p.label)}
+                    </option>
+                  ))}
+                </select>
               ) : (
-                <div className="flex flex-col gap-1.5">
-                  {Array.from(groupByCrn(groups).entries()).map(([crn, rows]) => {
-                    const isSelected = selectedCrn === crn
-                    const hasConflict = rows.some((row) =>
-                      selectedGroupObjects.some((g) => g.courseId !== courseId && groupsOverlap(g, row)),
-                    )
-                    const first = rows[0]
-
-                    return (
-                      <label
-                        key={crn}
-                        className="flex items-start gap-2 text-xs rounded px-2 py-1.5 cursor-pointer"
-                        style={{
-                          border: hasConflict
-                            ? '2px dashed #8C5E58'
-                            : isSelected
-                              ? `1px solid ${color.bg}`
-                              : '1px solid #8CA699',
-                          background: isSelected ? color.bg : 'transparent',
-                          color: isSelected ? color.text : hasConflict ? '#8C5E58' : '#0D3B2E',
-                        }}
-                      >
-                        <input
-                          type="radio"
-                          name={`group-${courseId}`}
-                          checked={isSelected}
-                          onClick={() => (isSelected ? clearGroup(courseId) : selectGroup(courseId, crn))}
-                          onChange={() => {}}
-                          className="mt-0.5"
-                        />
-                        <span>
-                          Grupo {first.grupo} · CRN {crn}
-                          {groupSessions(rows).map((session, i) => (
-                            <div key={i}>
-                              {session.horario} {session.dias} · {session.salon}{' '}
-                              <span className="opacity-70">{session.profesores.join(' / ')}</span>
-                            </div>
-                          ))}
-                          {hasConflict && (
-                            <>
-                              <br />
-                              <strong>Traslapa con tu selección actual</strong>
-                            </>
-                          )}
-                        </span>
-                      </label>
-                    )
-                  })}
-                </div>
+                <span className="font-serif text-[22px] leading-none text-ink">
+                  {periodo ? formatPeriodoLabel(periodo.label) : 'Horarios'}
+                </span>
+              )}
+              {periodo && (
+                <span className="text-[12px] text-muted text-right" title="Fecha en que se leyeron los grupos">
+                  {periodo.provisional ? 'Datos provisionales al' : 'Grupos del ITAM al'}{' '}
+                  {formatScrapedDate(periodo.scrapedAt)}
+                </span>
               )}
             </div>
-          )
-        })}
+
+            {periodo?.provisional && (
+              <p className="rounded-lg bg-surface-card px-3 py-2.5 text-[12px] leading-snug text-body">
+                <strong className="font-semibold text-ink">Aún no son los datos oficiales.</strong> Vienen de{' '}
+                {periodo.fuente ? (
+                  <a
+                    href={periodo.fuente.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary-active underline underline-offset-2"
+                  >
+                    {periodo.fuente.nombre}
+                  </a>
+                ) : (
+                  'una fuente externa'
+                )}{' '}
+                y no traen CRN. Confirma grupos y horarios en el ITAM antes de inscribirte.
+              </p>
+            )}
+
+            <ScheduleOptionsBar onRebuildFromScratch={() => runAutoAssign(true)} />
+
+            {coursesWithGroups.length > 0 && (
+              <div>
+                <div className="flex justify-between text-[12px] text-muted mb-1.5">
+                  <span>
+                    <strong className="font-semibold text-ink">{assignedCount}</strong> de {coursesWithGroups.length}{' '}
+                    materias con grupo
+                  </span>
+                  {hasClashes ? (
+                    <span className="text-error font-medium">⚠ Hay materias que chocan</span>
+                  ) : (
+                    assignedCount === coursesWithGroups.length && (
+                      <span className="text-success font-medium">¡Listo!</span>
+                    )
+                  )}
+                </div>
+                <div className="h-1.5 rounded-full bg-surface-strong overflow-hidden" aria-hidden>
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width]"
+                    style={{ width: `${(assignedCount / coursesWithGroups.length) * 100}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <button
+              onClick={() => runAutoAssign(false)}
+              disabled={coursesWithGroups.length === 0}
+              className={`${btnPrimary} w-full`}
+              title="Completa las materias que te faltan y arregla los choques, respetando los grupos que elegiste a mano"
+            >
+              {hasClashes ? '✦ Arreglar choques y completar' : '✦ Auto-completar mi horario'}
+            </button>
+
+            <AutoPrefsPanel
+              onGenerate={() => runAutoAssign(true)}
+              disabled={coursesWithGroups.length === 0}
+              excludedCount={excludedCount}
+              onIncludeAll={includeAllGroups}
+            />
+
+            <MateriaSearchBar trackedCourseIds={allTrackedCourseIds} />
+          </div>
+
+          {/* onMouseLeave: red de seguridad por si una fila se desmonta (tarjeta que se cierra al elegir) sin disparar su propio mouseleave. */}
+          <div className="flex-1 p-3 md:p-4 space-y-2.5" onMouseLeave={() => setPreview(null)}>
+            {allTrackedCourseIds.length === 0 ? (
+              <div className="rounded-xl bg-canvas border border-dashed border-hairline p-5 text-center">
+                <p className="font-serif text-xl text-ink">Aún no eliges materias para este semestre</p>
+                <p className="mt-2 text-[13px] text-muted">
+                  En tu plan de estudios, marca con <strong className="font-medium text-ink">→ Planeada</strong> las
+                  materias que vas a llevar. También puedes agregar optativas con el buscador de arriba.
+                </p>
+                <button onClick={onGoToPlan} className={`${btnSecondary} mt-4`}>
+                  Ir a mi plan de estudios
+                </button>
+              </div>
+            ) : (
+              allTrackedCourseIds.map((courseId) => {
+                const course = planData[courseId]
+                const expanded = isExpanded(courseId)
+                return (
+                  <CourseGroupCard
+                    key={courseId}
+                    courseId={courseId}
+                    name={courseNames[courseId]}
+                    color={getCourseColor(courseId, allTrackedCourseIds)}
+                    groups={groupsByCourse[courseId] ?? []}
+                    selectedCrn={selectedGroups[courseId]}
+                    selectedGroupObjects={selectedGroupObjects}
+                    courseNames={courseNames}
+                    coreqNames={(course?.coreqGroup ?? []).map((id) => planData[id]?.nombre ?? id)}
+                    excludedCrns={excludedGroups[courseId] ?? []}
+                    onExcludedChange={(crns) => {
+                      setExcludedGroups(courseId, crns)
+                      setOpenOverride((prev) => ({ ...prev, [courseId]: true }))
+                      // "Deshacer" regresaría un grupo que se acaba de quitar.
+                      setToast(null)
+                    }}
+                    isManual={manualCourseIds.includes(courseId)}
+                    expanded={expanded}
+                    onToggleExpand={() => setOpenOverride((prev) => ({ ...prev, [courseId]: !expanded }))}
+                    onSelect={(crn) => {
+                      selectGroup(courseId, crn)
+                      // Al elegir, la tarjeta se cierra y se abre la siguiente materia pendiente.
+                      setOpenOverride((prev) => ({ ...prev, [courseId]: false }))
+                    }}
+                    onClear={() => clearGroup(courseId)}
+                    onRemove={() => removeManualCourse(courseId)}
+                    onPreview={setPreview}
+                  />
+                )
+              })
+            )}
+          </div>
+        </aside>
+
+        <section
+          className={`${mobileView === 'calendar' ? 'flex' : 'hidden'} md:flex flex-1 min-w-0 flex-col bg-canvas`}
+        >
+          <div className="flex-1 overflow-auto p-3 md:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <p className="text-[13px] text-body">
+                <span className="font-semibold text-ink">Periodo:</span>{' '}
+                {periodo?.label ?? (selectedPeriodo ? formatPeriodoLabel(selectedPeriodo) : '')}
+              </p>
+              <div className="flex gap-1 rounded-lg bg-surface-soft p-1" role="tablist" aria-label="Vista del horario">
+                {(
+                  [
+                    ['tira', 'Como mi tira de materias'],
+                    ['calendario', 'Calendario'],
+                  ] as const
+                ).map(([view, label]) => (
+                  <button
+                    key={view}
+                    role="tab"
+                    aria-selected={calendarView === view}
+                    onClick={() => setCalendarView(view)}
+                    className={`px-3 py-1 rounded-md text-[13px] font-medium transition-colors ${
+                      calendarView === view ? 'bg-canvas text-ink shadow-sm' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {calendarView === 'tira' ? (
+              <ScheduleTira
+                groups={selectedGroupObjects}
+                previewGroups={preview}
+                orderedCourseIds={allTrackedCourseIds}
+                courseNames={courseNames}
+                onCellClick={focusCourse}
+              />
+            ) : (
+              <ScheduleCalendar
+                groups={selectedGroupObjects}
+                previewGroups={preview}
+                rangeGroups={rangeGroups}
+                orderedCourseIds={allTrackedCourseIds}
+                courseNames={courseNames}
+                onBlockClick={focusCourse}
+              />
+            )}
+          </div>
+          <ScheduleSummary
+            trackedCourseIds={allTrackedCourseIds}
+            selectedGroups={selectedGroups}
+            selectedGroupObjects={selectedGroupObjects}
+            planData={planData}
+            courseNames={courseNames}
+            provisional={periodo?.provisional ?? false}
+            downloading={downloading}
+            onDownload={handleDownload}
+          />
+        </section>
       </div>
 
-      <div className="flex-1 overflow-visible md:overflow-auto">
-        <ScheduleCalendar
-          groups={selectedGroupObjects}
-          orderedCourseIds={allTrackedCourseIds}
-          courseNames={courseNames}
-        />
-      </div>
+      {toast && (
+        <div
+          role="status"
+          className="absolute inset-x-4 bottom-24 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-max md:max-w-[560px] md:bottom-28 z-40 flex items-center gap-4 rounded-xl bg-ink text-canvas pl-4 pr-2 py-2 shadow-lg"
+        >
+          <span className="flex-1 text-[13px]">{toast.message}</span>
+          {toast.previous && (
+            <button
+              onClick={() => {
+                restoreSelectedGroups(toast.previous!)
+                setToast(null)
+              }}
+              className="text-[13px] font-medium text-primary hover:text-white px-2 py-1 rounded-md"
+            >
+              Deshacer
+            </button>
+          )}
+          <button onClick={() => setToast(null)} aria-label="Cerrar aviso" className="text-canvas/60 hover:text-canvas px-1">
+            ×
+          </button>
+        </div>
+      )}
     </div>
   )
 }

@@ -1,19 +1,32 @@
 import { useEffect, useState } from 'react'
 import PlanSelector from './components/PlanSelector'
+import PlanToolbar from './components/PlanToolbar'
 import FlowCanvas from './components/FlowCanvas'
+import WelcomeScreen from './components/WelcomeScreen'
 import ScheduleTab from './components/schedule/ScheduleTab'
 import ReportIssueModal from './components/schedule/ReportIssueModal'
 import ManualTab from './components/manual/ManualTab'
+import ResumeNotice from './components/ResumeNotice'
 import { useCurriculumStore } from './store/curriculumStore'
+import { useScheduleStore } from './store/scheduleStore'
 import { trackEvent } from './lib/analytics'
-import bgDesktop from './assets/bg-desktop.png'
-import bgMobile from './assets/bg-mobile.png'
+import { touchLastActivity } from './lib/lastActivity'
+import { btnPrimary, tab as tabClass, tabActive } from './components/ui/styles'
+
+type Tab = 'welcome' | 'plan' | 'horario' | 'manual'
+
+const TABS: { id: Exclude<Tab, 'welcome'>; label: string; event: string; title: string }[] = [
+  { id: 'plan', label: 'Plan de estudios', event: '/tab/plan', title: 'Tab: Plan de Estudios' },
+  { id: 'horario', label: 'Planear horario', event: '/tab/horario', title: 'Tab: Planear Horario' },
+  { id: 'manual', label: 'Ayuda', event: '/tab/manual', title: 'Tab: Manual' },
+]
 
 export default function App() {
   const activePlan = useCurriculumStore((s) => s.activePlan)
   const planData = useCurriculumStore((s) => s.planData)
   const loadPlan = useCurriculumStore((s) => s.loadPlan)
-  const [tab, setTab] = useState<'plan' | 'horario' | 'manual'>('manual')
+  // Primera visita (sin plan guardado) → bienvenida; alumno que regresa → directo a su plan.
+  const [tab, setTab] = useState<Tab>(() => (activePlan ? 'plan' : 'welcome'))
 
   useEffect(() => {
     if (activePlan && !planData) {
@@ -21,97 +34,82 @@ export default function App() {
     }
   }, [activePlan, planData, loadPlan])
 
-  return (
-    <div className="flex flex-col h-screen">
-      {/* Background fijo — desktop. object-top: en vez de recortar parejo
-          arriba/abajo (default center), sacrifica el margen vacío de abajo
-          para no cortar las orejas del lobo/gato, pegadas al borde superior. */}
-      <img
-        src={bgDesktop}
-        aria-hidden
-        className="fixed inset-0 w-full h-full object-cover object-top -z-10 hidden md:block"
-      />
-      {/* Background fijo — móvil */}
-      <img
-        src={bgMobile}
-        aria-hidden
-        className="fixed inset-0 w-full h-full object-cover object-top -z-10 block md:hidden"
-      />
+  // Cualquier cambio en el avance o el horario actualiza "la última vez que usaste la
+  // página" (lo muestra ResumeNotice en la siguiente visita).
+  useEffect(() => {
+    const unsubscribeCurriculum = useCurriculumStore.subscribe(touchLastActivity)
+    const unsubscribeSchedule = useScheduleStore.subscribe(touchLastActivity)
+    return () => {
+      unsubscribeCurriculum()
+      unsubscribeSchedule()
+    }
+  }, [])
 
-      <header className="flex-shrink-0">
-        <div className="px-4 py-2" style={{ background: '#0D3B2E', color: '#FCFAF8' }}>
-          <h1 className="text-base font-bold tracking-widest">GrafItam</h1>
-          <p className="text-[10px] tracking-wide" style={{ opacity: 0.65 }}>
-            Visualizador de Plan de Estudios · ITAM
-          </p>
-        </div>
-        <PlanSelector />
-        <div className="flex flex-wrap gap-1 px-4 bg-base-cream border-b border-itam-muted/40">
+  const goTo = (next: Exclude<Tab, 'welcome'>) => {
+    setTab(next)
+    const t = TABS.find((x) => x.id === next)
+    if (t) trackEvent(t.event, t.title)
+  }
+
+  return (
+    <div className="flex flex-col h-screen bg-canvas">
+      {/* relative z-30: el panel del selector de plan debe quedar encima de la barra del plan (z-20) y del grafo. */}
+      <header className="relative z-30 flex-shrink-0 bg-canvas border-b border-hairline">
+        <div className="flex flex-wrap items-center gap-x-2 md:gap-x-4 gap-y-1 px-4 md:px-6 py-2 md:h-16">
           <button
-            onClick={() => {
-              setTab('manual')
-              trackEvent('/tab/manual', 'Tab: Manual')
-            }}
-            className="text-sm px-3 py-2 font-semibold border-b-2 transition-colors"
-            style={{
-              borderColor: tab === 'manual' ? '#1E5E4B' : 'transparent',
-              color: tab === 'manual' ? '#1E5E4B' : 'rgba(13, 59, 46, 0.65)',
-            }}
+            onClick={() => setTab('welcome')}
+            className="flex items-baseline gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            aria-label="Inicio de PlanITAM"
           >
-            Manual
+            {/* Antes "GrafItam" + una etiqueta "ITAM" aparte; con el nombre nuevo el ITAM ya va en el logo. */}
+            <span className="font-serif text-[22px] md:text-[26px] leading-none font-semibold tracking-[-0.02em] text-ink">
+              Plan<span className="text-primary">ITAM</span>
+            </span>
           </button>
-          <button
-            onClick={() => {
-              setTab('plan')
-              trackEvent('/tab/plan', 'Tab: Plan de Estudios')
-            }}
-            className="text-sm px-3 py-2 font-semibold border-b-2 transition-colors"
-            style={{
-              borderColor: tab === 'plan' ? '#1E5E4B' : 'transparent',
-              color: tab === 'plan' ? '#1E5E4B' : 'rgba(13, 59, 46, 0.65)',
-            }}
+
+          <nav
+            className="order-last md:order-none w-full md:w-auto flex gap-1 overflow-x-auto no-scrollbar -mx-1 px-1 pb-1 md:pb-0 md:ml-4"
+            aria-label="Secciones"
           >
-            Plan de Estudios
-          </button>
-          <button
-            onClick={() => {
-              setTab('horario')
-              trackEvent('/tab/horario', 'Tab: Planear Horario')
-            }}
-            className="text-sm px-3 py-2 font-semibold border-b-2 transition-colors"
-            style={{
-              borderColor: tab === 'horario' ? '#1E5E4B' : 'transparent',
-              color: tab === 'horario' ? '#1E5E4B' : 'rgba(13, 59, 46, 0.65)',
-            }}
-          >
-            Planear Horario
-          </button>
-          <div className="ml-auto flex items-center py-1">
+            {TABS.map((t) => (
+              <button key={t.id} onClick={() => goTo(t.id)} className={tab === t.id ? tabActive : tabClass}>
+                {t.label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="ml-auto flex items-center gap-1.5 min-w-0">
+            {activePlan && <PlanSelector key={activePlan} onPlanSelected={() => setTab('plan')} />}
             <ReportIssueModal />
           </div>
         </div>
       </header>
 
+      {tab === 'plan' && planData && <PlanToolbar onGoToSchedule={() => goTo('horario')} />}
+
       <main className="flex-1 overflow-hidden">
-        {tab === 'horario' ? (
-          <ScheduleTab />
+        {tab === 'welcome' ? (
+          <WelcomeScreen onPlanSelected={() => setTab('plan')} />
+        ) : tab === 'horario' ? (
+          <ScheduleTab onGoToPlan={() => goTo('plan')} />
         ) : tab === 'manual' ? (
           <ManualTab />
         ) : planData ? (
           <FlowCanvas />
         ) : (
-          <div className="flex flex-col items-center justify-center h-full gap-2 opacity-40" style={{ color: '#0D3B2E' }}>
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">
-              <circle cx="18" cy="5" r="3" />
-              <circle cx="6" cy="12" r="3" />
-              <circle cx="18" cy="19" r="3" />
-              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-            </svg>
-            <p className="text-sm">Selecciona un programa y generación para comenzar.</p>
+          <div className="flex flex-col items-center justify-center h-full gap-4 px-6 text-center">
+            <p className="font-serif text-3xl text-ink">Primero, elige tu plan de estudios</p>
+            <p className="text-sm text-muted max-w-sm">
+              Busca tu carrera y generación para ver el mapa de materias.
+            </p>
+            <button onClick={() => setTab('welcome')} className={btnPrimary}>
+              Buscar mi carrera
+            </button>
           </div>
         )}
       </main>
+
+      <ResumeNotice onStartOver={() => setTab('welcome')} />
     </div>
   )
 }

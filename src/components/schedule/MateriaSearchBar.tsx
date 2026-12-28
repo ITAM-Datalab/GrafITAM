@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useScheduleStore } from '../../store/scheduleStore'
+import { input, popover } from '../ui/styles'
+import { toTitleCase } from './format'
 
 interface Props {
   trackedCourseIds: string[]
@@ -26,36 +28,37 @@ export default function MateriaSearchBar({ trackedCourseIds }: Props) {
   }, [query, groupsByCourse, trackedCourseIds])
 
   return (
-    <div className="mb-3">
-      <label className="block text-xs font-semibold mb-1 text-itam-dark">
-        Buscar materia por clave (ej. EST-24124)
+    <div className="relative">
+      <label htmlFor="materia-search" className="block text-[12px] font-medium text-muted mb-1.5">
+        ¿Una optativa u otra materia que no sale en tu plan?
       </label>
       <input
+        id="materia-search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Útil para optativas que no salen en el plan"
-        className="w-full text-xs border border-itam-muted/50 rounded p-2"
+        placeholder="Agregar materia por nombre o clave…"
+        className={`${input} !h-9 !text-[13px]`}
       />
       {results.length > 0 && (
-        <ul className="mt-1 border border-itam-muted/50 rounded overflow-hidden">
+        <ul className={`absolute z-30 mt-1.5 w-full max-h-72 overflow-y-auto p-1 ${popover}`}>
           {results.map((id) => (
-            <li key={id} className="border-b border-itam-muted/30 last:border-b-0">
+            <li key={id}>
               <button
                 onClick={() => {
                   addManualCourse(id)
                   setQuery('')
                 }}
-                className="w-full text-left text-xs px-2 py-1.5 hover:bg-itam-muted/10"
+                className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface-soft"
               >
-                <span className="font-mono opacity-60">{id}</span>{' '}
-                {groupsByCourse[id][0]?.nombre}
+                <span className="block text-[13px] text-ink">{toTitleCase(groupsByCourse[id][0]?.nombre ?? id)}</span>
+                <span className="block font-mono text-[11px] text-muted">{id}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
       {query.trim() && results.length === 0 && (
-        <p className="text-xs opacity-50 text-itam-dark mt-1">Sin resultados para ese periodo.</p>
+        <p className="text-[12px] text-muted mt-1.5">Sin resultados para este periodo.</p>
       )}
     </div>
   )

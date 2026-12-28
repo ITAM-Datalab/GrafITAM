@@ -1,4 +1,6 @@
-# GrafItam
+# PlanITAM (antes GrafItam)
+
+> **Nombre**: desde nov 2026 la página se llama **PlanITAM** (decisión de los responsables de DataLab). Se cambió todo lo visible: logo del encabezado (`App.tsx`, "Plan" + "ITAM" en coral), `<title>` y metadatos de `index.html` (Open Graph, Twitter, JSON-LD, `<noscript>`), Ayuda, nota de MisProfesores, `public/llms.txt` y el título del README. **No se renombraron a propósito** (cambiarlos rompería algo): las keys de LocalStorage `grafitam-state` / `grafitam-schedule` / `grafitam-last-activity` (los alumnos perderían su avance guardado), el site code de GoatCounter `grafitam` (se cortarían las métricas), `base: '/GrafITAM/'` de `vite.config.ts` y las URLs `…/GrafITAM/` (dependen del nombre del repo en GitHub — solo cambiarlas si se renombra el repo, y entonces junto con `public/robots.txt`, `public/sitemap.xml`, `public/llms.txt` y el `canonical`/`og:url` de `index.html`), el `name` de `package.json`, el form externo "Reportar Problema - GrafItam" y los textos internos del diagnóstico temporal de iOS. La ilustración `src/assets/bg-desktop.png` trae dibujado un logo "GRAFITAM TEXTURE" en la esquina inferior derecha.
 
 Visualizador interactivo de planes de estudio del ITAM basado en grafos DAG. El usuario selecciona un programa y generación; la app muestra el grafo de materias con sus prerrequisitos, y permite marcar materias como aprobadas y planear semestres futuros. Una segunda pestaña ("Planear Horario") permite, para las materias marcadas como planeadas, importar sus grupos/CRN de ITACA y armar un horario semanal sin traslapes (ver `src/components/schedule/CLAUDE.md`).
 
@@ -24,6 +26,8 @@ npm run preview     # sirve dist/ localmente
 python txt_json.py  # regenera JSONs desde PDFs en 2025_01/
 python diagnostic.py # script de debug ad-hoc (parseo de CDA-A.pdf/CDA-B.pdf), no es parte del pipeline
 python horarios_scraper.py # scrapea horarios/CRN de ITACA para todos los periodos LICENCIATURA vigentes -> jsonHorarios/
+python -m pytest test_horarios_scraper.py # pruebas del scraper, sin red
+node scripts/importar_horarios.mjs https://horariositam.com/js/datos/datos_index.js # fuente PROVISIONAL (sin CRN), a mano
 npm test            # vitest, corre los tests de src/algorithms/
 ```
 
@@ -34,7 +38,7 @@ GitHub Actions (`/.github/workflows/deploy.yml`) corre `npm run build` en cada p
 - `base: '/GrafITAM/'` en `vite.config.ts` debe coincidir exactamente con el nombre del repo en GitHub.
 - Habilitar Pages en Settings del repo → Source: **GitHub Actions** (no desde rama).
 
-Además, `/.github/workflows/scrape-horarios.yml` corre `horarios_scraper.py` diario (cron) + manualmente (`workflow_dispatch`); si `jsonHorarios/` cambió, commitea a `main` con `github-actions[bot]`, lo cual dispara `deploy.yml` y republica con datos frescos.
+Además, `/.github/workflows/scrape-horarios.yml` corre `horarios_scraper.py` diario (cron) + manualmente (`workflow_dispatch`); si `jsonHorarios/` cambió, commitea a `main` con `github-actions[bot]`, pero **eso no republica la página**: GitHub no dispara otros workflows con los pushes hechos con `GITHUB_TOKEN`, así que los datos nuevos se publican hasta el siguiente merge de una persona o corriendo `deploy.yml` a mano (`workflow_dispatch`).
 
 ## Git — remotos
 
@@ -73,7 +77,7 @@ Recomendación práctica: pushear directo a `upstream` sin preocuparte por mante
 
 ### Planes con múltiples áreas de concentración
 
-13 PDFs (`ACT-D/E/F/G`, `ECD-A`, `ECO-E/F/G/H/I`, `EDF-B/C/D`) no son un solo plan: son un **tronco común** (semestres compartidos) seguido de 2-5 secciones **"ÁREA DE CONCENTRACIÓN: NOMBRE"** completas, cada una reimprimiendo la **tabla completa de todos los semestres del plan** (no solo los finales — verificado con `pdfplumber` directo sobre el PDF) con las materias específicas de esa área (ej. ACT-D: Seguros / Estadística / Riesgos Financieros). `txt_json.py` separa cada área en su propio archivo (`{PROG}-{LETRA}-{AREA-SLUG}-plan-estudios.json`, slug en mayúsculas sin acentos) — **no existe** un archivo `{PROG}-{LETRA}-plan-estudios.json` "combinado" para estos 13 planes, el tronco solo no es un plan usable. `src/data/loader.ts` expone `areasByPlan` (labels en Title Case por `"{programa}-{letra}"`) para que `PlanSelector.tsx` muestre un tercer `<select>` de área solo cuando aplica.
+13 PDFs (`ACT-D/E/F/G`, `ECD-A`, `ECO-E/F/G/H/I`, `EDF-B/C/D`) no son un solo plan: son un **tronco común** (semestres compartidos) seguido de 2-5 secciones **"ÁREA DE CONCENTRACIÓN: NOMBRE"** completas, cada una reimprimiendo la **tabla completa de todos los semestres del plan** (no solo los finales — verificado con `pdfplumber` directo sobre el PDF) con las materias específicas de esa área (ej. ACT-D: Seguros / Estadística / Riesgos Financieros). `txt_json.py` separa cada área en su propio archivo (`{PROG}-{LETRA}-{AREA-SLUG}-plan-estudios.json`, slug en mayúsculas sin acentos) — **no existe** un archivo `{PROG}-{LETRA}-plan-estudios.json` "combinado" para estos 13 planes, el tronco solo no es un plan usable. `src/data/loader.ts` expone `areasByPlan` (labels en Title Case por `"{programa}-{letra}"`) para que la UI pregunte el área solo cuando aplica: el buscador agrupa esos planes en una sola fila y luego pregunta "¿Cuál es tu área de concentración?" (con opción "Todavía no la elijo"), y el selector de plan permite cambiar de área conservando el avance (ver `src/components/CLAUDE.md`).
 
 ## Schema JSON de los horarios
 
@@ -98,7 +102,8 @@ Recomendación práctica: pushear directo a `upstream` sin preocuparte por mante
 }
 ```
 
-- `jsonHorarios/index.json` — manifiesto `HorarioPeriodo[]`: `{ slug, label, sCode, scrapedAt, materiasConGrupos }`, en el orden de aparición en el menú de ITACA (el último es el periodo más reciente publicado, default de la UI).
+- `jsonHorarios/index.json` — manifiesto `HorarioPeriodo[]`: `{ slug, label, sCode, scrapedAt, materiasConGrupos, provisional?, fuente? }`, en el orden de aparición en el menú de ITACA (el último es el periodo más reciente publicado, default de la UI).
+- **Periodos provisionales** (dic 2026): los servicios del ITAM se cayeron y Primavera 2027 se importó de horariositam.com con `scripts/importar_horarios.mjs`. Esa fuente no trae CRN: `crn` vale `"SIN-CRN-{grupo}"` y el periodo lleva `provisional: true`. El scraper los reemplaza solo cuando el ITAM vuelva a publicar. Detalle en `src/components/schedule/CLAUDE.md` → "Periodos provisionales".
 
 ## Issues conocidos de los datos
 
@@ -121,9 +126,13 @@ Recomendación práctica: pushear directo a `upstream` sin preocuparte por mante
 
 ## Paleta de colores
 
+Rediseño (encabezado, bienvenida, Planear horario, Ayuda): tokens de `DESIGN.md` en `tailwind.config.js` — fondo `canvas #faf9f5`, texto `ink #141413`, primario **coral `#cc785c`** (elegido a propósito, aunque la nota de `DESIGN.md` sugiere verde ITAM), títulos en serif (Cormorant Garamond) y cuerpo en Inter. Clases compartidas en `src/components/ui/styles.ts` (ver `src/components/CLAUDE.md`).
+
+El grafo (`CourseNode.tsx`, aristas) sigue con la paleta original, que también vive en `tailwind.config.js`:
+
 ```
-cream:    { 50:'#FEFEF9', 100:'#F5F5DC', 200:'#EDE8C8', 300:'#DDD4A8' }
-espresso: { 700:'#3E2723', 800:'#2D1B14', 900:'#1A0F0A' }
+itam-dark #0D3B2E · itam-core #1E5E4B · itam-muted #8CA699
+base-cream #F4EFEB · base-bone #FCFAF8 · alert-rust #8C5E58
 ```
 
 ## Deuda técnica conocida

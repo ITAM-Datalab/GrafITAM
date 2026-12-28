@@ -10,9 +10,35 @@ body,
   padding: 0;
 }
 
+body {
+  @apply bg-canvas text-ink font-sans antialiased;
+}
+
+/* Cormorant usa números "old-style" por defecto (el 0 parece una o): forzar los de altura completa. */
+.font-serif {
+  font-variant-numeric: lining-nums;
+}
+
+/* Tarjetas del plan: clic para fijar su cadena (FlowCanvas.tsx). La fijada lleva un anillo coral. */
+.react-flow__node-courseNode {
+  cursor: pointer;
+}
+.react-flow__node-semesterHeader {
+  cursor: default;
+}
+.react-flow__node.is-pinned > div {
+  box-shadow: 0 0 0 3px #cc785c, 0 8px 20px rgba(20, 20, 19, 0.18);
+}
+
+/* En celular el recuadro de la materia fijada (CoursePanel) va abajo, a todo el ancho,
+   para no tapar el plan donde se dibuja la cadena. */
 @media (max-width: 767px) {
-  .react-flow__minimap {
-    display: none;
+  .react-flow .react-flow__panel.course-panel {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    margin: 12px;
   }
 }
 
@@ -21,4 +47,12 @@ body,
 .react-flow__renderer,
 .react-flow__zoom-pane {
   background-color: transparent !important;
+}
+
+/* Barra de scroll horizontal oculta (fila de pestañas en móvil). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

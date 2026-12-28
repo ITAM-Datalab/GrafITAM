@@ -2,11 +2,9 @@ import type { CSSProperties, ReactNode } from 'react'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-lg bg-base-bone shadow-sm p-4">
-      <h2 className="text-sm font-semibold mb-2" style={{ color: '#0D3B2E' }}>
-        {title}
-      </h2>
-      <div className="text-xs leading-relaxed space-y-2" style={{ color: '#0D3B2E' }}>
+    <section className="rounded-xl bg-surface-card p-5 md:p-6">
+      <h2 className="font-serif text-[22px] md:text-2xl leading-tight text-ink mb-3">{title}</h2>
+      <div className="text-sm leading-relaxed text-body space-y-2.5">
         {children}
       </div>
     </section>
@@ -18,7 +16,7 @@ function StateRow({ swatch, label, description }: { swatch: CSSProperties; label
     <div className="flex items-start gap-2">
       <span className="mt-0.5 flex-shrink-0 rounded" style={{ width: 14, height: 14, ...swatch }} />
       <span>
-        <strong className="font-semibold">{label}:</strong> {description}
+        <strong className="font-semibold text-ink">{label}:</strong> {description}
       </span>
     </div>
   )
@@ -26,36 +24,49 @@ function StateRow({ swatch, label, description }: { swatch: CSSProperties; label
 
 export default function ManualTab() {
   return (
-    <div className="h-full overflow-y-auto bg-base-cream">
-      <div className="max-w-2xl mx-auto p-4 space-y-3">
-        <Section title="¿Qué es GrafItam?">
+    <div className="h-full overflow-y-auto bg-canvas">
+      <div className="max-w-2xl mx-auto px-4 py-8 md:py-12 space-y-4">
+        <h1 className="font-serif text-4xl md:text-5xl leading-tight tracking-[-0.02em] text-ink mb-2">Ayuda</h1>
+        <Section title="¿Qué es PlanITAM?">
           <p>
             El plan de estudios de tu carrera, como un grafo: cada materia es una tarjeta y las flechas muestran
             qué prerrequisitos necesita. Marca lo que ya cursaste, planea semestres futuros, y arma tu horario con
             los grupos reales de cada periodo — usa las pestañas de arriba (<strong className="font-semibold">Plan
-            de Estudios</strong> y <strong className="font-semibold">Planear Horario</strong>) para moverte entre
+            de estudios</strong> y <strong className="font-semibold">Planear horario</strong>) para moverte entre
             las dos vistas.
           </p>
         </Section>
 
         <Section title="¿Cómo elijo mi plan de estudios?">
           <p>
-            Arriba, selecciona tu <strong className="font-semibold">programa</strong> y{' '}
-            <strong className="font-semibold">generación</strong> (letra). Si tu programa tiene{' '}
-            <strong className="font-semibold">áreas de concentración</strong> (ej. Actuaría, Economía), un tercer
-            selector aparece para elegirla.
+            En la pantalla de inicio hay dos buscadores: <strong className="font-semibold">Carrera</strong>, si
+            estudias una sola licenciatura (ej. "actuaria"), y <strong className="font-semibold">Plan conjunto</strong>,
+            si estudias dos licenciaturas a la vez (ej. "economía y ciencia política"). Puedes escribir también un
+            área de concentración o tu generación de ingreso (ej. "riesgos financieros" o "2019") y elegir tu plan de
+            la lista.
           </p>
           <p>
-            Al abrir la app verás un buscador de texto libre: escribe el nombre de tu carrera, un área de
-            concentración o tu generación de ingreso (ej. "actuaria", "riesgos financieros" o "2019"). Al elegir un
-            resultado, la vista regresa sola a los selectores con tu plan ya cargado. Si prefieres elegir por
-            programa, generación y área con selectores desde el inicio, usa el botón{' '}
-            <strong className="font-semibold">&quot;Código del plan&quot;</strong>.
+            Para cambiar de plan después, da clic en el nombre de tu carrera, arriba a la derecha. Ahí mismo, si
+            prefieres elegir por <strong className="font-semibold">programa</strong>,{' '}
+            <strong className="font-semibold">generación</strong> (letra) y{' '}
+            <strong className="font-semibold">área de concentración</strong> (ej. Actuaría, Economía), usa{' '}
+            <strong className="font-semibold">&quot;Prefiero elegir por código de plan&quot;</strong>.
           </p>
-          <p>La barra de progreso muestra tus créditos aprobados sobre el total del plan.</p>
+          <p>
+            Algunas carreras (Actuaría, Economía, Economía y Dirección Financiera, y Ciencia de Datos y Economía)
+            tienen <strong className="font-semibold">áreas de concentración</strong>: la especialidad que eliges
+            dentro de tu carrera, como Finanzas o Seguros. Al elegir una de esas carreras te preguntamos tu área. Los
+            primeros semestres son iguales en todas las áreas, así que si todavía no la eliges puedes empezar con
+            cualquiera y cambiarla después (en el nombre de tu carrera, arriba a la derecha) sin perder lo que
+            marcaste en esos semestres.
+          </p>
+          <p>
+            En la pestaña Plan de estudios, la barra de progreso muestra tus créditos aprobados sobre el total del
+            plan.
+          </p>
         </Section>
 
-        <Section title='¿Qué hace el botón "Disponibles"?'>
+        <Section title='¿Qué hace "Resaltar las que ya puedo cursar"?'>
           <p>
             Al activarlo, las materias que ya puedes cursar — todos sus prerrequisitos están aprobados, y todavía
             no la marcaste ni como aprobada ni como planeada — se resaltan con borde verde en el grafo. Útil para
@@ -78,7 +89,7 @@ export default function ManualTab() {
             <StateRow
               swatch={{ background: '#FCFAF8', border: '2px solid #22C55E' }}
               label="Disponible"
-              description='con el toggle "Disponibles" activado: ya puedes cursarla (sus prerrequisitos están aprobados).'
+              description='con "Resaltar las que ya puedo cursar" activado: ya puedes cursarla (sus prerrequisitos están aprobados).'
             />
             <StateRow
               swatch={{ background: '#FCFAF8', border: '2px solid #8C5E58' }}
@@ -104,6 +115,14 @@ export default function ManualTab() {
             que desbloquea) y se atenúa el resto del grafo.
           </p>
           <p>
+            Para dejarla fija, haz clic en la tarjeta (en el celular, tócala): se abre un recuadro con lo que
+            necesitas antes, lo que se lleva junto con ella y lo que desbloquea. Da clic en cualquiera de esas
+            materias para ir a ella. Para quitarla, da clic en el fondo del plan, en la ✕ o presiona Esc.
+          </p>
+          <p>
+            Arriba de cada columna dice de qué semestre es, cuántas materias tiene y cuántos créditos suman.
+          </p>
+          <p>
             Dos líneas paralelas ("riel doble") en vez de una flecha significan{' '}
             <strong className="font-semibold">correquisito</strong>: esas dos materias se cursan juntas, en el
             mismo semestre.
@@ -115,29 +134,72 @@ export default function ManualTab() {
             Una flecha punteada color rust avisa que, según los datos del plan, una materia está programada en un
             semestre igual o anterior al de uno de sus prerrequisitos — una inconsistencia en el plan de estudios,
             no algo que tú hayas causado, y hoy no hay forma de corregirla desde la app. Repórtala con el botón
-            "Reporta un problema" para que la revisemos.
+            "Reportar problema" para que la revisemos.
           </p>
         </Section>
 
         <Section title="¿Cómo armo mi horario de clases?">
           <p>
-            En la pestaña <strong className="font-semibold">Planear Horario</strong>, elige el periodo: se cargan
-            los grupos reales (scrapeados de ITACA) de tus materias marcadas como Planeada. Si buscas una materia
-            fuera de tu plan (ej. una optativa libre), agrégala con el buscador del sidebar.
+            Marca con <strong className="font-semibold">→ Planeada</strong> las materias que vas a llevar y da clic
+            en <strong className="font-semibold">Armar mi horario</strong>. En la pestaña{' '}
+            <strong className="font-semibold">Planear horario</strong> verás esas materias con los grupos
+            del periodo (arriba se indica cuál es y la fecha de la última lectura). Si buscas una materia fuera de tu
+            plan (ej. una optativa libre), agrégala con el buscador.
           </p>
           <p>
-            Si dos grupos que elegiste chocan de horario, la fila se marca con "Traslapa con tu selección actual"
-            — el aviso aparece desde antes de elegir, no solo después. "Auto-asignar horario sin traslapes" arma
-            una combinación válida por ti.
+            Si arriba dice <strong className="font-semibold">&quot;Datos provisionales&quot;</strong>, los grupos
+            vienen de otra página porque la consulta del ITAM todavía no está disponible: no traen CRN y a algunos les
+            falta profesor o salón. Sirven para planear, pero confírmalos en el ITAM antes de inscribirte. Cuando
+            salgan los datos oficiales, tu horario se conserva y se le agregan los CRNs.
           </p>
           <p>
-            Puedes guardar varias combinaciones con nombre (ej. "Opción A", "Opción B"... útil si un grupo se
-            cierra y necesitas rearmar sin perder la anterior) y renombrar, duplicar o eliminar cada una desde la
-            barra de opciones. "Descargar horario (Excel)" exporta todas tus opciones guardadas, una por hoja.
+            Tu horario se muestra igual que en tu <strong className="font-semibold">tira de materias</strong> del
+            ITAM: una tabla por medias horas con la clave y el grupo de cada materia (ej. ADM-15532-003). Si
+            prefieres verlo como calendario de bloques, cámbialo arriba de la tabla.
           </p>
           <p>
-            "Limpiar horario" borra todos los horarios guardados del periodo activo (no se puede deshacer) — es
-            distinto de "Reiniciar" en la pestaña Plan de Estudios, ver abajo.
+            Abre una materia para ver sus grupos. Al pasar el mouse por un grupo, el horario te muestra cómo
+            quedaría (con borde punteado); si choca con algo que ya elegiste, te dice con qué materia — el aviso
+            aparece desde antes de elegir. Al hacer clic en una materia del horario se abre en la lista.
+          </p>
+          <p>
+            <strong className="font-semibold">&quot;Auto-completar mi horario&quot;</strong> elige grupos sin
+            traslapes para las materias que te faltan, sin cambiar los que escogiste a mano. Si dos de tus materias
+            chocan, el botón cambia a <strong className="font-semibold">&quot;Arreglar choques y
+            completar&quot;</strong>: mueve las demás para que quepan y, si las que chocan las escogiste tú, conserva
+            la última. El aviso te dice qué cambió. Si no te convence el
+            resultado, usa <strong className="font-semibold">&quot;Deshacer&quot;</strong> en el aviso que aparece.
+          </p>
+          <p>
+            En <strong className="font-semibold">Preferencias del horario</strong> puedes pedir ir menos días, evitar
+            horas muertas o tener clases solo en un rango de horas (ej. de 9:00 a 14:00), y decir qué tanto te importa
+            cada una. El auto-completar las usa para escoger entre los grupos posibles, pero nunca deja fuera una
+            materia por cumplirlas. Con <strong className="font-semibold">&quot;Generar horario con estas
+            preferencias&quot;</strong> se arma todo de nuevo desde cero. Teoría y laboratorio siempre quedan en el
+            mismo grupo. Ahí mismo hay un enlace a MisProfesores.com (sitio externo, no relacionado con el ITAM) por si
+            quieres ver cómo califican otros alumnos a los profesores antes de elegir grupo.
+          </p>
+          <p>
+            Si hay un profesor o un grupo que no quieres, abre la materia y pícale a{' '}
+            <strong className="font-semibold">&quot;No usar&quot;</strong> en ese grupo: ni el auto-completar ni el
+            generador lo van a tomar en cuenta. Puedes hacerlo antes o después de generar; si ya tenías ese grupo, la
+            materia queda libre y con <strong className="font-semibold">&quot;Auto-completar&quot;</strong> se busca
+            otro sin mover lo demás. Con <strong className="font-semibold">&quot;Quitar todos&quot;</strong> empiezas
+            de cero y dejas solo los que sí quieres.
+          </p>
+          <p>
+            Abajo del calendario verás tus créditos, horas por semana y los CRNs listos para inscribirte:{' '}
+            <strong className="font-semibold">&quot;Copiar CRNs&quot;</strong> los copia todos de un jalón
+            (si el periodo es provisional, copia la clave y el grupo) y{' '}
+            <strong className="font-semibold">&quot;Descargar Excel&quot;</strong> exporta todas tus opciones
+            guardadas, una por hoja.
+          </p>
+          <p>
+            Puedes guardar varias combinaciones ("Opción A", "+ Otra opción"... útil si un grupo se cierra y
+            necesitas rearmar sin perder la anterior). En el menú <strong className="font-semibold">⋯</strong> puedes
+            renombrar, duplicar, eliminar o rehacer el horario desde cero, y{' '}
+            <strong className="font-semibold">&quot;Limpiar todo el periodo&quot;</strong> borra todos los horarios
+            guardados del periodo (no se puede deshacer) — es distinto de "Reiniciar plan", ver abajo.
           </p>
         </Section>
 
@@ -147,19 +209,27 @@ export default function ManualTab() {
             de dispositivo, o borras los datos de navegación, no vas a ver tu progreso ahí: vive solo en este
             navegador.
           </p>
+          <p>
+            Cada vez que vuelves a abrir la página aparece el aviso{' '}
+            <strong className="font-semibold">&quot;Retomamos donde lo dejaste&quot;</strong> con lo que se
+            recuperó: tu plan, cuántas materias marcaste y tu horario. Si prefieres empezar de nuevo, usa{' '}
+            <strong className="font-semibold">&quot;Empezar de cero&quot;</strong> en ese mismo aviso: borra todo lo
+            guardado (tu carrera, tus materias y tus horarios) y te regresa a la pantalla de inicio.
+          </p>
         </Section>
 
-        <Section title='¿Qué hace el botón "Reiniciar"?'>
+        <Section title='¿Qué hace "Reiniciar plan"?'>
           <p>
-            Borra todas las aprobaciones y planeaciones del plan de estudios activo (no se puede deshacer). No
-            afecta tu horario guardado — son independientes, así que si también quieres empezar de cero ahí, usa
-            "Limpiar horario" en la pestaña Planear Horario.
+            Está en el menú <strong className="font-semibold">⋯</strong> de la pestaña Plan de estudios. Borra
+            todas las aprobaciones y planeaciones del plan de estudios activo (no se puede deshacer). No afecta tu
+            horario guardado — son independientes, así que si también quieres empezar de cero ahí, usa "Limpiar
+            todo el periodo" en el menú ⋯ de Planear horario.
           </p>
         </Section>
 
         <Section title="No encuentro mi materia, grupo o plan — ¿qué hago?">
           <p>
-            Usa el botón "Reporta un problema" (junto a las pestañas, arriba), llena el formulario y da clic en
+            Usa el botón "Reportar problema" (arriba a la derecha), llena el formulario y da clic en
             "Enviar reporte": va directo a revisión, sin necesitar cuenta de Google ni de GitHub. Si el envío
             falla, aparece la opción de reportarlo por Google Form en su lugar.
           </p>

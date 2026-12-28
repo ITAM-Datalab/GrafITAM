@@ -116,6 +116,19 @@ describe('downloadScheduleWorkbook', () => {
     expect(sheetB.getCell(6, 3)?.value ?? null).toBeNull() // ACT-11300 no está en esta opción
   })
 
+  it('en un periodo sin CRN anota el grupo, nunca el identificador interno', async () => {
+    const crn = 'SIN-CRN-002'
+    const data: ScheduleData = { 'MAT-14100': [makeGroup({ crn, grupo: '002', profesor: '', salon: '' })] }
+    const schedules: SavedSchedule[] = [{ id: 'a', name: 'Opción A', selectedGroups: { 'MAT-14100': crn } }]
+    await downloadScheduleWorkbook(schedules, data, { 'MAT-14100': 'Cálculo I' }, ['MAT-14100'], 'periodo')
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(capturedParts![0] as ArrayBuffer)
+    const sheet = workbook.getWorksheet('Opción A')!
+    expect(sheet.getCell(1, 10).value).toBe('Grupo (sin CRN)')
+    expect(sheet.getCell(2, 10).value).toBe('002')
+    expect(sheet.getCell(6, 2).value).toBe('MAT-14100 Cálculo I')
+  })
+
   it('evita nombres de hoja duplicados si dos horarios comparten nombre', async () => {
     const schedules: SavedSchedule[] = [
       { id: 'a', name: 'Opción A', selectedGroups: {} },

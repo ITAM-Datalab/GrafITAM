@@ -1,4 +1,4 @@
-# GrafItam
+# PlanITAM (antes GrafItam)
 
 Visualizador interactivo de planes de estudio del ITAM basado en grafos dirigidos acíclicos (DAG).
 

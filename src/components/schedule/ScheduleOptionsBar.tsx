@@ -1,6 +1,17 @@
 import { useScheduleStore } from '../../store/scheduleStore'
+import Popover, { MenuItem } from '../ui/Popover'
+import { btnIcon } from '../ui/styles'
 
-export default function ScheduleOptionsBar() {
+interface Props {
+  /** Vuelve a armar el horario activo ignorando lo ya elegido. */
+  onRebuildFromScratch: () => void
+}
+
+/**
+ * Pestañas de "horarios guardados" del periodo (Opción A, B...) + menú "⋯" con
+ * renombrar / duplicar / eliminar / rehacer / limpiar.
+ */
+export default function ScheduleOptionsBar({ onRebuildFromScratch }: Props) {
   const selectedPeriodo = useScheduleStore((s) => s.selectedPeriodo)
   const schedulesByPeriodo = useScheduleStore((s) => s.schedulesByPeriodo)
   const activeScheduleIdByPeriodo = useScheduleStore((s) => s.activeScheduleIdByPeriodo)
@@ -14,90 +25,104 @@ export default function ScheduleOptionsBar() {
   if (!selectedPeriodo) return null
   const schedules = schedulesByPeriodo[selectedPeriodo] ?? []
   const activeId = activeScheduleIdByPeriodo[selectedPeriodo]
+  const active = schedules.find((s) => s.id === activeId)
 
   return (
-    <div className="mb-3">
-      <label className="block text-xs font-semibold mb-1 text-itam-dark">Horarios guardados</label>
-      <div className="flex flex-wrap gap-1.5">
+    <div className="flex items-center gap-1">
+      <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar">
         {schedules.map((schedule) => {
           const isActive = schedule.id === activeId
           return (
-            <div
+            <button
               key={schedule.id}
-              className="flex items-center rounded text-xs overflow-hidden"
-              style={{
-                background: isActive ? '#1E5E4B' : 'transparent',
-                border: `1px solid ${isActive ? '#1E5E4B' : '#8CA699'}`,
-                color: isActive ? '#FCFAF8' : '#0D3B2E',
-              }}
+              onClick={() => setActiveSchedule(schedule.id)}
+              className={`px-3 py-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors ${
+                isActive ? 'bg-surface-card text-ink' : 'text-muted hover:text-ink'
+              }`}
             >
-              <button onClick={() => setActiveSchedule(schedule.id)} className="px-2 py-1 font-semibold">
-                {schedule.name}
-              </button>
-              {isActive && (
-                <>
-                  <button
-                    onClick={() => {
-                      const name = window.prompt('Nuevo nombre para este horario:', schedule.name)
-                      if (name?.trim()) renameSchedule(schedule.id, name)
-                    }}
-                    className="px-1.5 hover:opacity-70"
-                    title="Renombrar"
-                  >
-                    ✎
-                  </button>
-                  <button
-                    onClick={() => duplicateSchedule(schedule.id)}
-                    className="px-1.5 hover:opacity-70"
-                    title="Duplicar (útil como respaldo antes de inscribirte)"
-                  >
-                    ⧉
-                  </button>
-                  {schedules.length > 1 && (
-                    <button
-                      onClick={() => {
-                        if (window.confirm(`¿Eliminar el horario "${schedule.name}"?`)) {
-                          deleteSchedule(schedule.id)
-                        }
-                      }}
-                      className="px-1.5 hover:opacity-70"
-                      title="Eliminar"
-                    >
-                      ×
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
+              {schedule.name}
+            </button>
           )
         })}
-
         <button
           onClick={() => {
             const name = window.prompt('Nombre para el nuevo horario:', `Opción ${schedules.length + 1}`)
             if (name !== null) createSchedule(name)
           }}
-          className="rounded px-2 py-1 text-xs font-semibold border border-dashed border-itam-muted text-itam-dark"
+          className="px-2.5 py-1.5 rounded-lg text-[13px] text-muted hover:text-ink whitespace-nowrap"
+          title="Crear otra opción de horario (útil por si se cierra un grupo)"
         >
-          + Nueva opción
-        </button>
-
-        <button
-          onClick={() => {
-            if (
-              window.confirm(
-                '¿Limpiar todo el horario de este periodo? Se perderán todos los horarios guardados y las materias agregadas por búsqueda.',
-              )
-            ) {
-              clearPeriodoSchedule()
-            }
-          }}
-          className="rounded px-2 py-1 text-xs font-semibold border border-itam-muted text-itam-dark"
-          title="Borra todos los horarios guardados y materias agregadas por búsqueda de este periodo"
-        >
-          Limpiar horario
+          + Otra opción
         </button>
       </div>
+
+      <Popover
+        triggerLabel="Opciones del horario"
+        triggerClassName={btnIcon}
+        panelClassName="w-64 p-1"
+        trigger={() => <span className="text-lg leading-none">⋯</span>}
+      >
+        {(close) => (
+          <>
+            {active && (
+              <>
+                <MenuItem
+                  onClick={() => {
+                    close()
+                    const name = window.prompt('Nuevo nombre para este horario:', active.name)
+                    if (name?.trim()) renameSchedule(active.id, name)
+                  }}
+                >
+                  Renombrar «{active.name}»
+                </MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    close()
+                    duplicateSchedule(active.id)
+                  }}
+                >
+                  Duplicar (respaldo antes de inscribirte)
+                </MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    close()
+                    onRebuildFromScratch()
+                  }}
+                >
+                  Rehacer desde cero automáticamente
+                </MenuItem>
+                {schedules.length > 1 && (
+                  <MenuItem
+                    danger
+                    onClick={() => {
+                      close()
+                      if (window.confirm(`¿Eliminar el horario "${active.name}"?`)) deleteSchedule(active.id)
+                    }}
+                  >
+                    Eliminar «{active.name}»
+                  </MenuItem>
+                )}
+              </>
+            )}
+            <div className="my-1 border-t border-hairline" />
+            <MenuItem
+              danger
+              onClick={() => {
+                close()
+                if (
+                  window.confirm(
+                    '¿Limpiar todo el horario de este periodo? Se perderán todos los horarios guardados y las materias agregadas por búsqueda.',
+                  )
+                ) {
+                  clearPeriodoSchedule()
+                }
+              }}
+            >
+              Limpiar todo el periodo
+            </MenuItem>
+          </>
+        )}
+      </Popover>
     </div>
   )
 }

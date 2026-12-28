@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs'
 import type { SavedSchedule, ScheduleData } from '../../types/schedule'
 import { parseDias, parseHorario, groupSessions } from '../../algorithms/scheduleOverlap'
+import { isProvisionalCrn } from '../../algorithms/provisionalCrn'
 import { getCourseColor } from './coursePalette'
 
 const DIAS = ['LU', 'MA', 'MI', 'JU', 'VI', 'SA']
@@ -103,7 +104,7 @@ function buildScheduleSheet(
         if (bottomRow > topRow) sheet.mergeCells(topRow, col, bottomRow, col)
 
         const cell = sheet.getCell(topRow, col)
-        cell.value = `${courseId} ${nombre}\n${session.profesores.join(' / ')}\n${session.salon}`
+        cell.value = [`${courseId} ${nombre}`, session.profesores.join(' / '), session.salon].filter(Boolean).join('\n')
         cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hexToArgb(color.bg) } }
         cell.font = { color: { argb: hexToArgb(color.text) } }
@@ -112,8 +113,10 @@ function buildScheduleSheet(
   }
 
   // Tabla lateral "Materia | CRNs | 2da Opción" (2da Opción se deja vacía, para llenar a mano).
+  // Si el periodo es provisional todavía no hay CRN: se anota el grupo.
   const tableCol = GRID_FIRST_COL + DIAS.length + 1
-  ;['Materia', 'CRNs', '2da Opción'].forEach((label, i) => {
+  const sinCrn = selected.some(([, crn]) => isProvisionalCrn(crn))
+  ;['Materia', sinCrn ? 'Grupo (sin CRN)' : 'CRNs', '2da Opción'].forEach((label, i) => {
     const cell = sheet.getCell(HEADER_ROW, tableCol + i)
     cell.value = label
     cell.font = { bold: true }
@@ -121,13 +124,15 @@ function buildScheduleSheet(
     cell.fill = HEADER_FILL
   })
   sheet.getColumn(tableCol).width = 22
-  sheet.getColumn(tableCol + 1).width = 12
+  sheet.getColumn(tableCol + 1).width = sinCrn ? 18 : 12
   sheet.getColumn(tableCol + 2).width = 14
 
   selected.forEach(([courseId, crn], i) => {
     const row = FIRST_TIME_ROW + i
     sheet.getCell(row, tableCol).value = courseId
-    sheet.getCell(row, tableCol + 1).value = crn
+    sheet.getCell(row, tableCol + 1).value = isProvisionalCrn(crn)
+      ? (groupsByCourse[courseId]?.find((g) => g.crn === crn)?.grupo ?? '')
+      : crn
   })
 }
 

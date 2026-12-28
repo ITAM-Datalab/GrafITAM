@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import type { CurriculumState, UserStateMap } from '../types/store'
-import { loadPlanData, programIndex } from '../data/loader'
+import { loadPlanData, parseFilename, programIndex } from '../data/loader'
 import { approveWithAncestors } from '../algorithms/dfsApprove'
 import { unapproveDescendants } from '../algorithms/unapproveDescendants'
 import { validateTopology } from '../algorithms/topoValidate'
@@ -31,6 +31,17 @@ export const useCurriculumStore = create<CurriculumState>()(
 
         const validationErrors = validateTopology(planData, userState)
         set({ activePlan: filename, planData, userState, validationErrors })
+      },
+
+      switchPlan: (filename) => {
+        const { activePlan, userState } = get()
+        // Cambiar solo de área de concentración (mismo programa + letra) conserva lo ya
+        // marcado: las materias comunes a ambas áreas (casi siempre los primeros
+        // semestres) mantienen su estado; las exclusivas del área anterior se descartan.
+        const current = activePlan ? parseFilename(activePlan) : null
+        const next = parseFilename(filename)
+        const sameFamily = current?.program === next.program && current?.letter === next.letter
+        get().loadPlan(filename, sameFamily ? userState : undefined)
       },
 
       toggleApproval: (courseId) => {
@@ -133,6 +144,10 @@ export const useCurriculumStore = create<CurriculumState>()(
       resetPlan: () => {
         const { activePlan } = get()
         if (activePlan) get().loadPlan(activePlan)
+      },
+
+      clearPlan: () => {
+        set({ activePlan: null, planData: null, userState: {}, validationErrors: [], showAvailable: false })
       },
 
       toggleShowAvailable: () => set((s) => ({ showAvailable: !s.showAvailable })),

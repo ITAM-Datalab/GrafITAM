@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { btnGhost } from '../ui/styles'
 
 const MAKE_WEBHOOK_URL = import.meta.env.VITE_MAKE_WEBHOOK_URL as string | undefined
 const MAKE_WEBHOOK_API_KEY = import.meta.env.VITE_MAKE_WEBHOOK_API_KEY as string | undefined
@@ -156,12 +157,11 @@ export default function ReportIssueModal() {
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        className="text-xs font-semibold rounded px-3 py-1.5 whitespace-nowrap shadow-sm"
-        style={{ background: '#8C5E58', color: '#FCFAF8' }}
-      >
-        Reporta un problema
+      <button onClick={() => setOpen(true)} className={btnGhost} title="Reporta un problema">
+        <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
+          <path d="M4 22V4a1 1 0 0 1 1-1h11l-2 4 2 4H5" />
+        </svg>
+        <span className="hidden sm:inline">Reportar problema</span>
       </button>
 
       {open && (

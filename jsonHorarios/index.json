@@ -5,5 +5,17 @@
     "sCode": "3077",
     "scrapedAt": "2026-09-21T16:53:05.939424+00:00",
     "materiasConGrupos": 521
+  },
+  {
+    "slug": "primavera_2027_licenciatura",
+    "label": "PRIMAVERA 2027 LICENCIATURA",
+    "sCode": "3159",
+    "scrapedAt": "2026-12-08T03:49:23.418Z",
+    "materiasConGrupos": 551,
+    "provisional": true,
+    "fuente": {
+      "nombre": "horariositam.com",
+      "url": "https://horariositam.com/"
+    }
   }
 ]
