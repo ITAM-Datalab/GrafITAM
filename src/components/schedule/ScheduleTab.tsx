@@ -401,7 +401,7 @@ export default function ScheduleTab({ mode, temporada, ahora }: Props) {
           orderedCourseIds={allTrackedCourseIds}
           courseNames={courseNames}
         />
-        {selectedPeriodo && !finales && (
+        {selectedPeriodo && !isLlevando && (
           <FinalExams
             periodo={selectedPeriodo}
             selectedGroups={selectedGroups}
