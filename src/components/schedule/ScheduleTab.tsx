@@ -17,12 +17,21 @@ import MateriaSearchBar from './MateriaSearchBar'
 import CourseGroupCard from './CourseGroupCard'
 import ScheduleChangesBanner from './ScheduleChangesBanner'
 import FinalExams from './FinalExams'
+import FinalsSection from './FinalsSection'
+import SemesterPrompt from './SemesterPrompt'
+import { useIsMobile } from '../mobile/useIsMobile'
+import { TEMPORADAS_FINALES, type TemporadaFinales } from '../../data/finales'
+import { promptSemestre } from '../../algorithms/semestre'
+import { loadExamenesForPeriodo } from '../../data/examenesLoader'
 import { formatPeriodoLabel, formatScrapedDate, toTitleCase } from './format'
 import { btnPrimary, btnSecondary, select } from '../ui/styles'
 
 interface Props {
   /** 'llevando' = pestaña "Este semestre"; 'opciones' = "Planear horario". Cada una con su propio periodo. */
   mode: 'llevando' | 'opciones'
+  /** Temporada de finales vigente; solo se pasa a "Este semestre". */
+  temporada?: TemporadaFinales | null
+  ahora?: string
   onGoToPlan: () => void
   onGoToSemestre: () => void
 }
@@ -34,8 +43,9 @@ interface Toast {
   action?: { label: string; onClick: () => void }
 }
 
-export default function ScheduleTab({ mode, onGoToPlan, onGoToSemestre }: Props) {
+export default function ScheduleTab({ mode, temporada, ahora, onGoToPlan, onGoToSemestre }: Props) {
   const isLlevando = mode === 'llevando'
+  const isMobile = useIsMobile()
   const planData = useCurriculumStore((s) => s.planData)
   const userState = useCurriculumStore((s) => s.userState)
   const markLlevando = useCurriculumStore((s) => s.markLlevando)
@@ -54,7 +64,10 @@ export default function ScheduleTab({ mode, onGoToPlan, onGoToSemestre }: Props)
   const [preview, setPreview] = useState<ScheduleGroup[] | null>(null)
   // Apertura manual de tarjetas; sin entrada, solo se abre la primera materia sin grupo.
   const [openOverride, setOpenOverride] = useState<Record<string, boolean>>({})
-  const [mobileView, setMobileView] = useState<'list' | 'calendar'>('list')
+  const [mobileView, setMobileView] = useState<'list' | 'calendar'>(
+    // En "Este semestre" lo primero en teléfono es el horario, si ya hay uno armado.
+    isLlevando && Object.keys(selectedGroups).length > 0 ? 'calendar' : 'list',
+  )
   // Por defecto, el mismo formato que la tira de materias oficial de ITACA.
   const [calendarView, setCalendarView] = useState<'tira' | 'calendario'>('tira')
   const [toast, setToast] = useState<Toast | null>(null)
@@ -270,6 +283,19 @@ export default function ScheduleTab({ mode, onGoToPlan, onGoToSemestre }: Props)
     })
   }
 
+  const calendario = isLlevando ? TEMPORADAS_FINALES.find((t) => t.slug === selectedPeriodo) : undefined
+  const semestre = calendario
+    ? promptSemestre({
+        periodo: calendario,
+        selected: selectedGroups,
+        data: groupsByCourse,
+        exams: loadExamenesForPeriodo(calendario.slug),
+        names: courseNames,
+      })
+    : null
+
+  const finales = temporada && ahora ? <FinalsSection temporada={temporada} ahora={ahora} /> : null
+
   if (!planData) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-4 px-6 text-center">
@@ -304,6 +330,8 @@ export default function ScheduleTab({ mode, onGoToPlan, onGoToSemestre }: Props)
         <aside
           className={`${mobileView === 'list' ? 'flex' : 'hidden'} md:flex flex-col w-full md:w-[400px] flex-shrink-0 md:border-r border-hairline bg-surface-soft overflow-y-auto`}
         >
+          {/* En teléfono solo se ve una columna a la vez: los finales van arriba de las dos. */}
+          {isMobile && finales && <div className="flex-shrink-0">{finales}</div>}
           <div className="flex-shrink-0 p-4 space-y-3.5 bg-canvas border-b border-hairline">
             <div className="flex items-center justify-between gap-2">
               {horarioPeriodos.length > 1 ? (
@@ -346,6 +374,12 @@ export default function ScheduleTab({ mode, onGoToPlan, onGoToSemestre }: Props)
               </p>
             ) : (
               <ScheduleOptionsBar onRebuildFromScratch={() => runAutoAssign(true)} />
+            )}
+
+            {semestre && (
+              <div className="flex flex-wrap gap-2">
+                <SemesterPrompt prompt={semestre} />
+              </div>
             )}
 
             {coursesWithGroups.length > 0 && (
@@ -486,7 +520,9 @@ export default function ScheduleTab({ mode, onGoToPlan, onGoToSemestre }: Props)
         <section
           className={`${mobileView === 'calendar' ? 'flex' : 'hidden'} md:flex flex-1 min-w-0 flex-col bg-canvas`}
         >
-          <div className="flex-1 overflow-auto p-3 md:p-6">
+          <div className="flex-1 overflow-auto">
+            {finales}
+            <div className="p-3 md:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <p className="text-[13px] text-body">
                 <span className="font-semibold text-ink">Periodo:</span>{' '}
@@ -533,7 +569,7 @@ export default function ScheduleTab({ mode, onGoToPlan, onGoToSemestre }: Props)
                 onBlockClick={focusCourse}
               />
             )}
-            {selectedPeriodo && (
+            {selectedPeriodo && !isLlevando && (
               <FinalExams
                 periodo={selectedPeriodo}
                 selectedGroups={selectedGroups}
@@ -541,6 +577,7 @@ export default function ScheduleTab({ mode, onGoToPlan, onGoToSemestre }: Props)
                 courseNames={courseNames}
               />
             )}
+            </div>
           </div>
           <ScheduleSummary
             trackedCourseIds={allTrackedCourseIds}

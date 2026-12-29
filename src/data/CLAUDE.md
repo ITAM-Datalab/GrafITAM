@@ -62,6 +62,10 @@ Si algún día se agregan PDFs nuevos a `2025_01/` (programa o letra nueva), est
 
 ---
 
+## `finales.ts`
+
+`TEMPORADAS_FINALES`: primer y último día de finales por periodo, capturados a mano de los calendarios escolares, y en `clases` (solo periodos capturados) inicio y fin de cursos, días sin clase y último día de baja, tomados de la página de Dirección Escolar (son imágenes). **Agregar cada año**; sin entrada, la sección de finales de "Este semestre" no aparece.
+
 ## `horariosLoader.ts`
 
 Mismo patrón que `loader.ts` pero para horarios: `import.meta.glob('/jsonHorarios/*.json', { eager: true, import: 'default' })`, embebido al bundle, sin fetch en runtime. Ver `src/components/schedule/CLAUDE.md` para el pipeline completo (`horarios_scraper.py`) que genera estos JSON.

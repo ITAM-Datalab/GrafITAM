@@ -16,8 +16,9 @@ export default function PlanSelector({ onPlanSelected }: Props) {
   return (
     <Popover
       align="right"
+      className="min-w-0"
       triggerLabel="Cambiar plan de estudios"
-      triggerClassName="flex items-center gap-2 max-w-[260px] lg:max-w-[340px] text-left rounded-lg border border-hairline bg-canvas hover:bg-surface-soft px-3 py-1.5 transition-colors"
+      triggerClassName="flex items-center gap-2 w-full max-w-[260px] lg:max-w-[340px] text-left rounded-lg border border-hairline bg-canvas hover:bg-surface-soft px-3 py-1.5 transition-colors"
       panelClassName="w-[420px] p-4"
       trigger={(open) => (
         <>

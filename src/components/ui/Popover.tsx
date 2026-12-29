@@ -7,6 +7,8 @@ interface Props {
   triggerClassName?: string
   triggerLabel?: string
   align?: 'left' | 'right'
+  /** Clases del contenedor (ej. `min-w-0` para que el botón pueda encogerse dentro de un flex). */
+  className?: string
   panelClassName?: string
   /** Render-prop con `close` para que los ítems cierren el panel al elegirse. */
   children: (close: () => void) => ReactNode
@@ -21,6 +23,7 @@ export default function Popover({
   triggerClassName,
   triggerLabel,
   align = 'right',
+  className = '',
   panelClassName = '',
   children,
 }: Props) {
@@ -46,7 +49,7 @@ export default function Popover({
   const close = () => setOpen(false)
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className={`relative ${className}`}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

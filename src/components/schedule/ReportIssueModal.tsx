@@ -171,11 +171,11 @@ export default function ReportIssueModal({ open: openProp, onOpenChange, hideTri
   return (
     <>
       {!hideTrigger && (
-        <button onClick={() => setOpen(true)} className={btnGhost} title="Reporta un problema">
+        <button onClick={() => setOpen(true)} className={`${btnGhost} flex-shrink-0`} title="Reporta un problema" aria-label="Reporta un problema">
           <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
             <path d="M4 22V4a1 1 0 0 1 1-1h11l-2 4 2 4H5" />
           </svg>
-          <span className="hidden lg:inline">Reportar problema</span>
+          <span className="hidden xl:inline whitespace-nowrap">Reportar problema</span>
         </button>
       )}
 

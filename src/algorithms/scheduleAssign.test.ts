@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { autoAssignSchedule, clashingCourses, completeSchedule } from './scheduleAssign'
 import { prefsToScoring } from './schedulePrefs'
 import type { ScheduleData, ScheduleGroup, SelectedGroups } from '../types/schedule'
@@ -144,6 +144,26 @@ describe('autoAssignSchedule', () => {
         'COM-11302': '3',
       })
     })
+  })
+
+  it('si la búsqueda con preferencias se corta por tiempo, no deja fuera una materia que cabe', () => {
+    const relleno = (id: string, dia: string) =>
+      Array.from({ length: 14 }, (_, i) => group(id, `${id}-${i}`, dia, `${String(7 + i).padStart(2, '0')}:00-${String(8 + i).padStart(2, '0')}:00`))
+    const data: ScheduleData = {
+      A: [group('A', 'a1', 'LU', '09:00-10:00'), group('A', 'a2', 'VI', '18:00-19:00')],
+      F1: relleno('F1', 'MA'),
+      F2: relleno('F2', 'MI'),
+      F3: relleno('F3', 'JU'),
+      B: [group('B', 'b1', 'LU', '09:00-10:00')], // solo cabe si A usa a2
+    }
+    let now = 0
+    const reloj = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000))
+    try {
+      const scoring = { daysWeight: 1, gapsWeight: 1, rangeWeight: 0, rangeStart: 0, rangeEnd: 1440 }
+      expect(Object.keys(autoAssignSchedule(data, {}, scoring)).sort()).toEqual(['A', 'B', 'F1', 'F2', 'F3'])
+    } finally {
+      reloj.mockRestore()
+    }
   })
 
   describe('jerarquía de las barras de importancia', () => {

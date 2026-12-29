@@ -224,6 +224,12 @@ export default function ManualTab() {
             <strong className="font-semibold">&quot;Llevar este horario&quot;</strong> en Planear horario: copia sus
             grupos a Este semestre y marca esas materias como Llevando. La opción se queda como estaba.
           </p>
+          <p>
+            Ahí mismo, <strong className="font-semibold">&quot;Copiar prompt del semestre&quot;</strong> copia un texto
+            para pedirle a una IA que agregue a tu calendario tus clases de cada semana (sin asuetos ni puentes), el
+            último día de baja y los finales publicados. Aparece cuando ya elegiste grupos de un periodo con calendario
+            capturado.
+          </p>
         </Section>
 
         <Section title='¿Qué significa "Cambió tu horario"?'>
@@ -236,9 +242,14 @@ export default function ManualTab() {
 
         <Section title="¿Dónde veo mis exámenes finales?">
           <p>
-            Debajo del horario, en Este semestre y en Planear horario, salen fecha, hora y salón de los grupos
+            Debajo del horario, en Planear horario, salen fecha, hora y salón de los grupos
             elegidos, y se marca si dos caen al mismo tiempo. Solo aparecen en los periodos para los que Dirección
             Escolar ya publicó el calendario de exámenes.
+          </p>
+          <p>
+            En temporada de finales, y hasta dos días después, Este semestre muestra arriba del horario los exámenes
+            de sus materias: los que ya pasaron se ven atenuados y el siguiente va
+            resaltado. "Copiar prompt para mi calendario" copia un texto para pedirle a una IA que agregue los eventos.
           </p>
         </Section>
 

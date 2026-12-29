@@ -2,6 +2,14 @@
 
 Módulos independientes, todos puros (reciben estado y retornan estado nuevo, sin efectos secundarios). Los primeros seis operan sobre `src/types/curriculum.ts`/`src/types/store.ts` (dominio del plan de estudios); `scheduleOverlap.ts`/`scheduleAssign.ts` operan sobre `src/types/schedule.ts` (dominio de horarios).
 
+## `finals.ts`
+
+Temporada de finales: visibilidad (primer día a `DIAS_DE_GRACIA` después del último), próximo examen, y el prompt para calendario. Recibe `ahora` como hora de pared de Ciudad de México (`ahoraEnMexico`), nunca lee el reloj. El calendario no trae hora de fin: un examen dura `DURACION_HORAS` (3).
+
+## `semestre.ts`
+
+`promptSemestre`: prompt para agregar todo el periodo al calendario. Calcula primera y última fecha de cada clase y las excluidas según el día de la semana; `null` sin calendario capturado o sin grupos.
+
 ## `coreqs.ts`
 
 ```ts

@@ -20,6 +20,7 @@ Orquesta la pestaña; layout de dos columnas a partir de `md:` (barra lateral `w
 - `focusCourse(courseId)` (clic en un bloque del calendario o en una celda de la tira): abre esa tarjeta, cambia a la vista "Materias" en móvil y hace `scrollIntoView` a `#course-{courseId}`.
 - Exportar a Excel (`handleDownload`, `import()` dinámico de `scheduleExport.ts` — `exceljs` pesa ~272 KB gzip, solo se descarga al exportar) vive aquí pero el botón está en `ScheduleSummary`. Exporta **todos** los horarios guardados del periodo (uno por hoja).
 - Estados vacíos: sin plan → "Primero, elige tu plan de estudios" + botón; sin materias trackeadas → tarjeta que explica marcar "→ Planeada" + botón "Ir a mi plan de estudios".
+- **Finales y prompt del semestre** (solo "Este semestre"): `FinalsSection` va arriba del horario y, en teléfono, arriba de las dos vistas; `SemesterPrompt` va en la cabecera de la barra lateral. En teléfono la pestaña abre en "Calendario" si ya hay grupos elegidos.
 
 ## `ScheduleChangesBanner.tsx` ("Cambió tu horario")
 
@@ -27,7 +28,15 @@ El store guarda en `seenByPeriodo` cómo se veía cada grupo elegido (`"clave|cr
 
 ## `FinalExams.tsx` (exámenes finales)
 
-Debajo del calendario, en ambas pestañas: exámenes de los grupos elegidos (cruce por clave + número de grupo, `src/algorithms/exams.ts`), con los choques marcados. Datos en `jsonExamenes/` (`src/data/examenesLoader.ts`); si el periodo no tiene archivo, no se dibuja nada.
+Debajo del calendario, solo en "Planear Horario" ("Este semestre" los muestra con `FinalsSection` y únicamente en temporada): exámenes de los grupos elegidos (cruce por clave + número de grupo, `src/algorithms/exams.ts`), con los choques marcados. Datos en `jsonExamenes/` (`src/data/examenesLoader.ts`); si el periodo no tiene archivo, no se dibuja nada.
+
+## `FinalsSection.tsx` (temporada de finales)
+
+Fila de todos los finales de "Este semestre" (pasados atenuados, el siguiente resaltado; sin card de cuenta regresiva a propósito), y botón que copia un prompt para que una IA agregue los eventos al calendario (no hay `.ics`). Se muestra arriba del horario en "Este semestre"; no tiene pestaña propia, a propósito. Visible del primer día de finales a `DIAS_DE_GRACIA` después del último (`src/algorithms/finals.ts`). Las fechas están en `src/data/finales.ts`, capturadas a mano de los calendarios escolares (son imágenes): **agregar cada año**. En dev, `?hoy=2026-12-10` simula la fecha.
+
+## `SemesterPrompt.tsx` (prompt del semestre)
+
+Solo en "Este semestre", en la cabecera de la barra lateral. El texto lo arma `promptSemestre` (`src/algorithms/semestre.ts`): un evento semanal por sesión y día, con las fechas sin clase ya calculadas, el último día de baja y los finales. Requiere `clases` en el periodo de `src/data/finales.ts`.
 
 ## `AutoPrefsPanel.tsx`
 

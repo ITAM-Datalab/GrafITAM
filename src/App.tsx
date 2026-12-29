@@ -18,6 +18,9 @@ import { useCurriculumStore } from './store/curriculumStore'
 import { useScheduleStore } from './store/scheduleStore'
 import { trackEvent } from './lib/analytics'
 import { touchLastActivity } from './lib/lastActivity'
+import { useAhora } from './lib/useAhora'
+import { temporadaVigente } from './algorithms/finals'
+import { TEMPORADAS_FINALES } from './data/finales'
 import { btnPrimary, tab as tabClass, tabActive } from './components/ui/styles'
 
 const TABS: { id: NavTab; label: string; event: string; title: string }[] = [
@@ -33,6 +36,8 @@ export default function App() {
   const loadPlan = useCurriculumStore((s) => s.loadPlan)
   // Primera visita (sin plan guardado) → bienvenida; alumno que regresa → directo a su plan.
   const [tab, setTab] = useState<Tab>(() => (activePlan ? 'plan' : 'welcome'))
+  const ahora = useAhora()
+  const temporada = temporadaVigente(TEMPORADAS_FINALES, ahora)
   const isMobile = useIsMobile()
   const [moreOpen, setMoreOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
@@ -69,16 +74,16 @@ export default function App() {
         <>
         {/* relative z-30: el panel del selector de plan debe quedar encima de la barra del plan (z-20) y del grafo. */}
         <header className="relative z-30 flex-shrink-0 bg-canvas border-b border-hairline">
-          <div className="flex items-center gap-4 px-6 h-16">
+          <div className="flex items-center gap-2 lg:gap-4 px-4 lg:px-6 h-16">
             <button
               onClick={() => setTab('welcome')}
-              className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              className="flex-shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
               aria-label="Inicio de PlanITAM"
             >
               <Logo className="text-[26px]" />
             </button>
 
-            <nav className="flex gap-1 lg:ml-4" aria-label="Secciones">
+            <nav className="flex flex-shrink-0 gap-1 lg:ml-4" aria-label="Secciones">
               {TABS.map((t) => (
                 <button key={t.id} onClick={() => goTo(t.id)} className={tab === t.id ? tabActive : tabClass}>
                   {t.label}
@@ -86,7 +91,7 @@ export default function App() {
               ))}
             </nav>
 
-            <div className="ml-auto flex items-center gap-1.5 min-w-0">
+            <div className="ml-auto flex flex-1 justify-end items-center gap-1.5 min-w-0">
               {activePlan && <PlanSelector key={activePlan} onPlanSelected={() => setTab('plan')} />}
               <ReportIssueModal />
             </div>
@@ -105,6 +110,8 @@ export default function App() {
           <ScheduleTab
             key={tab}
             mode={tab === 'semestre' ? 'llevando' : 'opciones'}
+            temporada={tab === 'semestre' ? temporada : null}
+            ahora={ahora}
             onGoToPlan={() => goTo('plan')}
             onGoToSemestre={() => goTo('semestre')}
           />

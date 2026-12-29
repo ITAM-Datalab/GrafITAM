@@ -154,6 +154,18 @@ export function autoAssignSchedule(
   let bestCount = 0
   let bestKept = 0
   let bestCost = optimize ? scheduleCost(fixedRows, s) : 0
+  // La búsqueda de abajo puede cortarse por tiempo. Se parte del máximo de materias, calculado
+  // sin preferencias (rápido: poda por cantidad), para que el corte nunca deje fuera una que cabe.
+  if (timed) {
+    const base = autoAssignSchedule(groupsByCourse, fixed)
+    best = Object.fromEntries(courseIds.filter((id) => base[id]).map((id) => [id, base[id]]))
+    bestCount = Object.keys(best).length
+    bestKept = Object.keys(best).filter((id) => best[id] === prefer[id]).length
+    if (optimize) {
+      const rows = Object.entries(best).flatMap(([id, crn]) => groupsByCourse[id].filter((g) => g.crn === crn))
+      bestCost = scheduleCost([...fixedRows, ...rows], s)
+    }
+  }
   let nodes = 0
   let timedOut = false
   const deadline = Date.now() + TIME_BUDGET_MS
