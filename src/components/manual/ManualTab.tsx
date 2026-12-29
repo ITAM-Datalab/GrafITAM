@@ -169,6 +169,11 @@ export default function ManualTab() {
             elige en él el que estás cursando.
           </p>
           <p>
+            En Este semestre, junto al botón de Excel, "Copiar prompt del semestre" copia un texto para pedirle a una
+            IA que agregue a tu calendario tus clases de cada semana (sin asuetos ni puentes), el último día de baja y
+            los finales publicados. Aparece cuando ya elegiste grupos de un periodo con calendario capturado.
+          </p>
+          <p>
             "Limpiar horario" borra todas las opciones guardadas del periodo activo (no se puede deshacer; Este semestre no se toca) — es
             distinto de "Reiniciar", ver abajo.
           </p>
@@ -187,6 +192,11 @@ export default function ManualTab() {
             Debajo del calendario, en Este semestre y en Planear Horario, salen fecha, hora y salón de los grupos
             elegidos, y se marca si dos caen al mismo tiempo. Solo aparecen en los periodos para los que Dirección
             Escolar ya publicó el calendario de exámenes.
+          </p>
+          <p>
+            En temporada de finales, y hasta dos días después, Este semestre muestra arriba del horario los exámenes
+            de sus materias: los que ya pasaron se ven atenuados y el siguiente va
+            resaltado. "Copiar prompt para mi calendario" copia un texto para pedirle a una IA que agregue los eventos.
           </p>
         </Section>
 

@@ -14,7 +14,7 @@ Dos pestañas de `App.tsx` (toggle sin react-router) comparten `ScheduleTab.tsx`
 - Botón "Auto-asignar horario sin traslapes" → `autoAssign(allTrackedCourseIds)` del store. **Importante**: pasar explícitamente la lista de materias a considerar — antes se le pasaba nada y corría sobre TODO `groupsByCourse` (~500 materias del periodo completo, no solo las trackeadas), lo cual congelaba la pestaña por el backtracking exponencial de `autoAssignSchedule`.
 - Si `course.coreqGroup.length > 0`, debajo del nombre de la materia se muestra una nota ("⚭ Correquisito — llevar junto con...") con los nombres de las materias del grupo. Solo aplica a materias del plan (`course = planData?.[courseId]` puede ser `undefined` para una materia agregada por búsqueda, que no vive en `planData`).
 - Botón "Descargar horario (Excel)": `import()` dinámico de `scheduleExport.ts` (no estático — `exceljs` pesa ~950 KB sin minificar/~272 KB gzip, y así solo se descarga cuando alguien realmente exporta, en vez de inflar el bundle principal para todos). Exporta **todos** los horarios guardados del periodo actual (uno por hoja).
-- **Layout responsive**: la raíz es `flex flex-col md:flex-row` — por debajo de `md:` el sidebar (antes `w-[420px]` fijo, más ancho que cualquier celular) pasa a `w-full` y se apila ARRIBA del calendario en vez de ir al lado; cada panel deja de manejar su propio scroll interno en móvil (`overflow-visible`) y es la raíz (`overflow-y-auto`) la que scrollea la pestaña completa. A partir de `md:` el comportamiento vuelve a ser el original: sidebar de ancho fijo con su propio scroll, calendario a la derecha con el suyo.
+- **Layout responsive**: la raíz es `flex flex-col md:flex-row` — por debajo de `md:` el sidebar (antes `w-[420px]` fijo, más ancho que cualquier celular) pasa a `w-full` y se apila en vez de ir al lado: ARRIBA del calendario en "Planear Horario" y DEBAJO en "Este semestre" (`order-1`/`order-2`; ahí el orden en teléfono es finales, calendario y luego materias y grupos); cada panel deja de manejar su propio scroll interno en móvil (`overflow-visible`) y es la raíz (`overflow-y-auto`) la que scrollea la pestaña completa. A partir de `md:` el comportamiento vuelve a ser el original: sidebar de ancho fijo con su propio scroll, calendario a la derecha con el suyo.
 
 ## `ScheduleChangesBanner.tsx` ("Cambió tu horario")
 
@@ -22,7 +22,15 @@ El store guarda en `seenByPeriodo` cómo se veía cada grupo elegido (`"clave|cr
 
 ## `FinalExams.tsx` (exámenes finales)
 
-Debajo del calendario, en ambas pestañas: exámenes de los grupos elegidos (cruce por clave + número de grupo, `src/algorithms/exams.ts`), con los choques marcados. Datos en `jsonExamenes/` (`src/data/examenesLoader.ts`); si el periodo no tiene archivo, no se dibuja nada.
+Debajo del calendario, en ambas pestañas (en temporada de finales, "Este semestre" usa `FinalsSection` en su lugar): exámenes de los grupos elegidos (cruce por clave + número de grupo, `src/algorithms/exams.ts`), con los choques marcados. Datos en `jsonExamenes/` (`src/data/examenesLoader.ts`); si el periodo no tiene archivo, no se dibuja nada.
+
+## `FinalsSection.tsx` (temporada de finales)
+
+Fila de todos los finales de "Este semestre" (pasados atenuados, el siguiente resaltado; sin card de cuenta regresiva a propósito), y botón que copia un prompt para que una IA agregue los eventos al calendario (no hay `.ics`). Se muestra arriba del horario en "Este semestre" (sustituye a `FinalExams`); no tiene pestaña propia, a propósito. Visible del primer día de finales a `DIAS_DE_GRACIA` después del último (`src/algorithms/finals.ts`). Las fechas están en `src/data/finales.ts`, capturadas a mano de los calendarios escolares (son imágenes): **agregar cada año**. En dev, `?hoy=2026-12-10` simula la fecha.
+
+## `SemesterPrompt.tsx` (prompt del semestre)
+
+Solo en "Este semestre", junto al botón de Excel. El texto lo arma `promptSemestre` (`src/algorithms/semestre.ts`): un evento semanal por sesión y día, con las fechas sin clase ya calculadas, el último día de baja y los finales. Requiere `clases` en el periodo de `src/data/finales.ts`.
 
 ## `MateriaSearchBar.tsx`
 
