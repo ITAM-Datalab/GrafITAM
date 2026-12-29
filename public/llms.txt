@@ -18,4 +18,4 @@ Cubre los planes de estudio vigentes de licenciatura del ITAM (más de 80 progra
 
 ## Enlace
 
-https://BraulioLoz.github.io/GrafITAM/
+https://itam-datalab.github.io/GrafITAM/
