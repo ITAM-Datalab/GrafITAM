@@ -12,6 +12,9 @@ import { useIsMobile } from './components/mobile/useIsMobile'
 import type { Tab } from './components/mobile/tabs'
 import { useCurriculumStore } from './store/curriculumStore'
 import { trackEvent } from './lib/analytics'
+import { useAhora } from './lib/useAhora'
+import { temporadaVigente } from './algorithms/finals'
+import { TEMPORADAS_FINALES } from './data/finales'
 import bgDesktop from './assets/bg-desktop.png'
 import bgMobile from './assets/bg-mobile.png'
 
@@ -27,6 +30,8 @@ export default function App() {
   const planData = useCurriculumStore((s) => s.planData)
   const loadPlan = useCurriculumStore((s) => s.loadPlan)
   const [tab, setTab] = useState<Tab>('manual')
+  const ahora = useAhora()
+  const temporada = temporadaVigente(TEMPORADAS_FINALES, ahora)
   const isMobile = useIsMobile()
   const [moreOpen, setMoreOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
@@ -142,7 +147,7 @@ export default function App() {
         {tab === 'horario' ? (
           <ScheduleTab mode="opciones" />
         ) : tab === 'semestre' ? (
-          <ScheduleTab mode="llevando" />
+          <ScheduleTab mode="llevando" temporada={temporada} ahora={ahora} />
         ) : tab === 'manual' ? (
           <ManualTab />
         ) : planData ? (

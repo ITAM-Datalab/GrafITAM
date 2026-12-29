@@ -12,14 +12,24 @@ import ScheduleOptionsBar from './ScheduleOptionsBar'
 import MateriaSearchBar from './MateriaSearchBar'
 import ScheduleChangesBanner from './ScheduleChangesBanner'
 import FinalExams from './FinalExams'
+import FinalsSection from './FinalsSection'
+import { useIsMobile } from '../mobile/useIsMobile'
+import { TEMPORADAS_FINALES, type TemporadaFinales } from '../../data/finales'
+import SemesterPrompt from './SemesterPrompt'
+import { promptSemestre } from '../../algorithms/semestre'
+import { loadExamenesForPeriodo } from '../../data/examenesLoader'
 
 interface Props {
   /** 'llevando' = pestaña "Este semestre"; 'opciones' = "Planear Horario". Cada una con su propio periodo. */
   mode: 'llevando' | 'opciones'
+  /** Temporada de finales vigente; solo se pasa a "Este semestre". */
+  temporada?: TemporadaFinales | null
+  ahora?: string
 }
 
-export default function ScheduleTab({ mode }: Props) {
+export default function ScheduleTab({ mode, temporada, ahora }: Props) {
   const isLlevando = mode === 'llevando'
+  const isMobile = useIsMobile()
   const planData = useCurriculumStore((s) => s.planData)
   const userState = useCurriculumStore((s) => s.userState)
   const markLlevando = useCurriculumStore((s) => s.markLlevando)
@@ -163,6 +173,19 @@ export default function ScheduleTab({ mode }: Props) {
     }
   }
 
+  const calendario = isLlevando ? TEMPORADAS_FINALES.find((t) => t.slug === selectedPeriodo) : undefined
+  const semestre = calendario
+    ? promptSemestre({
+        periodo: calendario,
+        selected: selectedGroups,
+        data: groupsByCourse,
+        exams: loadExamenesForPeriodo(calendario.slug),
+        names: courseNames,
+      })
+    : null
+
+  const finales = temporada && ahora ? <FinalsSection temporada={temporada} ahora={ahora} /> : null
+
   if (!planData) {
     return (
       <div className="flex items-center justify-center h-full opacity-40 text-itam-dark text-sm">
@@ -173,7 +196,9 @@ export default function ScheduleTab({ mode }: Props) {
 
   return (
     <div className="flex flex-col md:flex-row h-full overflow-y-auto md:overflow-hidden">
-      <div className="w-full md:w-[420px] md:flex-shrink-0 overflow-visible md:overflow-y-auto border-b md:border-b-0 md:border-r border-itam-muted/40 bg-base-bone p-4">
+      {/* En teléfono va antes del sidebar; en escritorio, arriba del calendario. */}
+      {isMobile && finales && <div className="flex-shrink-0">{finales}</div>}
+      <div className={`${isLlevando ? 'order-2 md:order-none ' : ''}w-full md:w-[420px] md:flex-shrink-0 overflow-visible md:overflow-y-auto border-b md:border-b-0 md:border-r border-itam-muted/40 bg-base-bone p-4`}>
         {horarioPeriodos.length > 1 && (
           <div className="mb-3">
             <label className="block text-xs font-semibold mb-1 text-itam-dark">Periodo</label>
@@ -204,14 +229,17 @@ export default function ScheduleTab({ mode }: Props) {
 
         {!isLlevando && <ScheduleOptionsBar />}
 
-        <button
-          onClick={handleDownload}
-          disabled={downloading}
-          className="w-full mb-2 text-xs font-semibold rounded px-3 py-2 border disabled:opacity-50"
-          style={{ borderColor: '#1E5E4B', color: '#1E5E4B' }}
-        >
-          {downloading ? 'Generando...' : 'Descargar horario (Excel)'}
-        </button>
+        <div className="flex flex-wrap gap-2 mb-2">
+          <button
+            onClick={handleDownload}
+            disabled={downloading}
+            className="flex-1 text-xs font-semibold rounded px-3 py-2 border disabled:opacity-50"
+            style={{ borderColor: '#1E5E4B', color: '#1E5E4B' }}
+          >
+            {downloading ? 'Generando...' : 'Descargar horario (Excel)'}
+          </button>
+          {semestre && <SemesterPrompt prompt={semestre} />}
+        </div>
 
         {!isLlevando && (
           <button
@@ -366,13 +394,14 @@ export default function ScheduleTab({ mode }: Props) {
         })}
       </div>
 
-      <div className="flex-1 overflow-visible md:overflow-auto">
+      <div className={`${isLlevando ? 'order-1 md:order-none border-b md:border-b-0 border-itam-muted/40 ' : ''}flex-1 overflow-visible md:overflow-auto`}>
+        {!isMobile && finales}
         <ScheduleCalendar
           groups={selectedGroupObjects}
           orderedCourseIds={allTrackedCourseIds}
           courseNames={courseNames}
         />
-        {selectedPeriodo && (
+        {selectedPeriodo && !finales && (
           <FinalExams
             periodo={selectedPeriodo}
             selectedGroups={selectedGroups}

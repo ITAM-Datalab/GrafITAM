@@ -1,6 +1,6 @@
 # GrafItam
 
-Visualizador interactivo de planes de estudio del ITAM basado en grafos DAG. El usuario selecciona un programa y generación; la app muestra el grafo de materias con sus prerrequisitos, y permite marcar materias como aprobadas y planear semestres futuros. Una segunda pestaña ("Planear Horario") permite, para las materias marcadas como planeadas, ver sus grupos publicados y armar un horario semanal sin traslapes (ver `src/components/schedule/CLAUDE.md`).
+Visualizador interactivo de planes de estudio del ITAM basado en grafos DAG. El usuario selecciona un programa y generación; la app muestra el grafo de materias con sus prerrequisitos, y permite marcar materias como aprobadas y planear semestres futuros. Una segunda pestaña ("Planear Horario") permite, para las materias marcadas como planeadas, ver sus grupos publicados y armar un horario semanal sin traslapes (ver `src/components/schedule/CLAUDE.md`). En temporada de finales, "Este semestre" muestra además los exámenes finales arriba del horario (fechas en `src/data/finales.ts`, se actualizan a mano cada año).
 
 ## Stack
 
