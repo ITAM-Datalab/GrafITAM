@@ -22,11 +22,11 @@ El store guarda en `seenByPeriodo` cómo se veía cada grupo elegido (`"clave|cr
 
 ## `FinalExams.tsx` (exámenes finales)
 
-Debajo del calendario, en ambas pestañas (en temporada de finales, "Este semestre" usa `FinalsSection` en su lugar): exámenes de los grupos elegidos (cruce por clave + número de grupo, `src/algorithms/exams.ts`), con los choques marcados. Datos en `jsonExamenes/` (`src/data/examenesLoader.ts`); si el periodo no tiene archivo, no se dibuja nada.
+Debajo del calendario, solo en "Planear Horario" ("Este semestre" los muestra con `FinalsSection` y únicamente en temporada): exámenes de los grupos elegidos (cruce por clave + número de grupo, `src/algorithms/exams.ts`), con los choques marcados. Datos en `jsonExamenes/` (`src/data/examenesLoader.ts`); si el periodo no tiene archivo, no se dibuja nada.
 
 ## `FinalsSection.tsx` (temporada de finales)
 
-Fila de todos los finales de "Este semestre" (pasados atenuados, el siguiente resaltado; sin card de cuenta regresiva a propósito), y botón que copia un prompt para que una IA agregue los eventos al calendario (no hay `.ics`). Se muestra arriba del horario en "Este semestre" (sustituye a `FinalExams`); no tiene pestaña propia, a propósito. Visible del primer día de finales a `DIAS_DE_GRACIA` después del último (`src/algorithms/finals.ts`). Las fechas están en `src/data/finales.ts`, capturadas a mano de los calendarios escolares (son imágenes): **agregar cada año**. En dev, `?hoy=2026-12-10` simula la fecha.
+Fila de todos los finales de "Este semestre" (pasados atenuados, el siguiente resaltado; sin card de cuenta regresiva a propósito), y botón que copia un prompt para que una IA agregue los eventos al calendario (no hay `.ics`). Se muestra arriba del horario en "Este semestre"; no tiene pestaña propia, a propósito. Visible del primer día de finales a `DIAS_DE_GRACIA` después del último (`src/algorithms/finals.ts`). Las fechas están en `src/data/finales.ts`, capturadas a mano de los calendarios escolares (son imágenes): **agregar cada año**. En dev, `?hoy=2026-12-10` simula la fecha.
 
 ## `SemesterPrompt.tsx` (prompt del semestre)
 

@@ -189,7 +189,7 @@ export default function ManualTab() {
 
         <Section title="¿Dónde veo mis exámenes finales?">
           <p>
-            Debajo del calendario, en Este semestre y en Planear Horario, salen fecha, hora y salón de los grupos
+            Debajo del calendario, en Planear Horario, salen fecha, hora y salón de los grupos
             elegidos, y se marca si dos caen al mismo tiempo. Solo aparecen en los periodos para los que Dirección
             Escolar ya publicó el calendario de exámenes.
           </p>
