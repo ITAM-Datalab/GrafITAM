@@ -3,6 +3,7 @@ import { buildPlanFilename, type PlanKind } from '../data/planIndex'
 import { useCurriculumStore } from '../store/curriculumStore'
 import { eyebrow } from './ui/styles'
 import illustration from '../assets/bg-desktop.png'
+import datalabLogo from '../assets/datalab-logo.png'
 
 interface Props {
   onPlanSelected: () => void
@@ -49,7 +50,16 @@ export default function WelcomeScreen({ onPlanSelected }: Props) {
     <div className="h-full overflow-y-auto bg-canvas">
       <div className="max-w-5xl mx-auto px-4 md:px-8 pt-10 md:pt-16 pb-16">
         <section className="text-center max-w-3xl mx-auto">
-          <div className={eyebrow}>ITAM · Data Lab</div>
+          <a
+            href="https://github.com/ITAM-Datalab"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Proyecto del Data Lab del ITAM"
+            className={`${eyebrow} inline-flex items-center gap-2 rounded-lg hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40`}
+          >
+            <img src={datalabLogo} alt="" aria-hidden className="h-6 w-6" />
+            ITAM · Data Lab
+          </a>
           <h1 className="mt-4 font-serif font-medium text-ink text-[40px] leading-[1.08] tracking-[-0.02em] md:text-[60px]">
             Tu carrera en un mapa.
             <br />

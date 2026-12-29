@@ -71,12 +71,8 @@ export const useCurriculumStore = create<CurriculumState>()(
           // Invariante: aprobada XOR planeada (incluye ancestros auto-aprobados)
           next = clearMarksWhereApproved(next)
         } else {
+          // Solo esta materia: se puede reprobar una y pasar su correquisito.
           next[courseId] = { ...next[courseId], aprobada: false }
-          for (const partnerId of course.coreqGroup) {
-            if (next[partnerId]) {
-              next[partnerId] = { ...next[partnerId], aprobada: false }
-            }
-          }
         }
 
         const validationErrors = validateTopology(planData, next)
