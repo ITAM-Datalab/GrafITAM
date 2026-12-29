@@ -49,6 +49,13 @@ describe('marcas de materias', () => {
     expect(store().userState.C.planeadaEn).toBe(C.planeadaEn)
   })
 
+  it('aprobar marca también el correquisito, pero desmarcar quita solo la elegida', () => {
+    store().toggleApproval('C')
+    expect([marca('C'), marca('LAB')]).toEqual(['aprobada', 'aprobada'])
+    store().toggleApproval('C')
+    expect([marca('C'), marca('LAB')]).toEqual(['nada', 'aprobada'])
+  })
+
   it('reprobar: I pasa de Llevando a Planeada y II se queda Planeada', () => {
     store().toggleLlevando('I')
     store().togglePlanned('II')

@@ -57,7 +57,7 @@ Invierte `showAvailable` (no persiste — ver tabla arriba). Controla el resalta
 
 ### `toggleApproval(courseId)`
 
-- Si ya aprobada → desaprueba el nodo y sus `coreqGroup` partners (sin cascada a dependientes).
+- Si ya aprobada → desaprueba solo ese nodo (ni su correquisito ni sus dependientes).
 - Si no aprobada → `approveWithAncestors(courseId, ...)` (aprueba el nodo y sus prerreqs transitivos).
 - Al aprobar, limpia `planeada` y `llevando` en todo lo que quedó `aprobada: true` (incluye ancestros auto-aprobados por `approveWithAncestors`, también los que estaban Llevando o Planeados) vía `clearMarksWhereApproved` (`src/algorithms/enforceInvariant.ts`).
 
