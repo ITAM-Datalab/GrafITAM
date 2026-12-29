@@ -25,4 +25,4 @@ Allow: /
 User-agent: Applebot-Extended
 Allow: /
 
-Sitemap: https://BraulioLoz.github.io/GrafITAM/sitemap.xml
+Sitemap: https://itam-datalab.github.io/GrafITAM/sitemap.xml
