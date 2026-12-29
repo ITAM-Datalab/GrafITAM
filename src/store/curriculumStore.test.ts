@@ -41,6 +41,14 @@ describe('marcas de materias', () => {
     expect([marca('I'), marca('II')]).toEqual(['planeada', 'planeada'])
   })
 
+  it('planear guarda cuándo, con la elegida después de su correquisito, y sobrevive a recargar', () => {
+    store().togglePlanned('C')
+    const { C, LAB } = store().userState
+    expect(C.planeadaEn! > LAB.planeadaEn!).toBe(true)
+    store().loadPlan('test', store().userState)
+    expect(store().userState.C.planeadaEn).toBe(C.planeadaEn)
+  })
+
   it('reprobar: I pasa de Llevando a Planeada y II se queda Planeada', () => {
     store().toggleLlevando('I')
     store().togglePlanned('II')

@@ -23,7 +23,7 @@ ProgramIndex // Record<string, string[]> — programa → lista de letras dispon
 ### `store.ts`
 
 ```ts
-CourseUserState  // { aprobada, llevando?, planeada, semestrePlaneado }
+CourseUserState  // { aprobada, llevando?, planeada, semestrePlaneado, planeadaEn? }
 UserStateMap     // Record<string, CourseUserState>
 ValidationError  // { courseId, prereqId }
 CurriculumState  // Estado completo + acciones del store, incluye showAvailable: boolean

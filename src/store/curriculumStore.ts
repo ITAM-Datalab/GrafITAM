@@ -35,6 +35,7 @@ export const useCurriculumStore = create<CurriculumState>()(
             llevando: existingUserState?.[id]?.llevando ?? false,
             planeada: existingUserState?.[id]?.planeada ?? false,
             semestrePlaneado: existingUserState?.[id]?.semestrePlaneado ?? course.semestre,
+            planeadaEn: existingUserState?.[id]?.planeadaEn,
           }
         }
 
@@ -82,7 +83,18 @@ export const useCurriculumStore = create<CurriculumState>()(
         set({ userState: next, validationErrors })
       },
 
-      togglePlanned: (courseId) => applyMark('planeada', courseId),
+      togglePlanned: (courseId) => {
+        applyMark('planeada', courseId)
+        const { planData, userState } = get()
+        if (!planData || !userState[courseId]?.planeada) return
+        const now = Date.now()
+        const next = { ...userState, [courseId]: { ...userState[courseId], planeadaEn: now } }
+        // Un instante antes, para que la materia elegida quede arriba de su correquisito.
+        for (const id of planData[courseId].coreqGroup) {
+          if (next[id]?.planeada) next[id] = { ...next[id], planeadaEn: now - 1 }
+        }
+        set({ userState: next })
+      },
 
       toggleLlevando: (courseId) => applyMark('llevando', courseId),
 

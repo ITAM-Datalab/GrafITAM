@@ -6,6 +6,8 @@ export interface CourseUserState {
   llevando?: boolean
   planeada: boolean
   semestrePlaneado: number
+  /** Momento (Date.now()) en que se marcó como Planeada; ordena la lista de Planear horario. */
+  planeadaEn?: number
 }
 
 export type UserStateMap = Record<string, CourseUserState>

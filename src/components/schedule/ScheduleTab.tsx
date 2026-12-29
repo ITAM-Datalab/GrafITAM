@@ -3,7 +3,7 @@ import { useCurriculumStore } from '../../store/curriculumStore'
 import { useScheduleStore } from '../../store/scheduleStore'
 import { horarioPeriodos } from '../../data/horariosLoader'
 import { countExcluded } from '../../algorithms/excludedGroups'
-import { trackedCourseIds } from '../../algorithms/trackedCourses'
+import { newestFirst, trackedCourseIds } from '../../algorithms/trackedCourses'
 import { computeEnrollment } from '../../algorithms/enrollment'
 import { clashingCourses } from '../../algorithms/scheduleAssign'
 import { getCourseColor } from './coursePalette'
@@ -117,6 +117,15 @@ export default function ScheduleTab({ mode, temporada, ahora, onGoToPlan, onGoTo
     [isLlevando, planeadas, llevando, manualCourseIds, selectedGroups],
   )
 
+  // Solo cambia cómo se lista; colores, calendario y Excel usan allTrackedCourseIds.
+  const displayCourseIds = useMemo(
+    () =>
+      isLlevando
+        ? allTrackedCourseIds
+        : newestFirst(allTrackedCourseIds, manualCourseIds, (id) => userState[id]?.planeadaEn),
+    [isLlevando, allTrackedCourseIds, manualCourseIds, userState],
+  )
+
   // Un solo orden de colores y nombres para todas las hojas del Excel.
   const exportCourseIds = useMemo(
     () =>
@@ -154,7 +163,8 @@ export default function ScheduleTab({ mode, temporada, ahora, onGoToPlan, onGoTo
 
   const coursesWithGroups = allTrackedCourseIds.filter((id) => (groupsByCourse[id]?.length ?? 0) > 0)
   const assignedCount = coursesWithGroups.filter((id) => selectedGroups[id]).length
-  const firstUnassigned = coursesWithGroups.find((id) => !selectedGroups[id]) ?? null
+  const firstUnassigned =
+    displayCourseIds.find((id) => (groupsByCourse[id]?.length ?? 0) > 0 && !selectedGroups[id]) ?? null
   const isExpanded = (id: string) => openOverride[id] ?? id === firstUnassigned
 
   const hasClashes = useMemo(
@@ -454,7 +464,7 @@ export default function ScheduleTab({ mode, temporada, ahora, onGoToPlan, onGoTo
                 </button>
               </div>
             ) : (
-              allTrackedCourseIds.map((courseId) => {
+              displayCourseIds.map((courseId) => {
                 const course = planData[courseId]
                 const expanded = isExpanded(courseId)
                 const isManual = manualCourseIds.includes(courseId)
