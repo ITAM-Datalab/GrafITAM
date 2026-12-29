@@ -2,7 +2,7 @@
 
 Visualizador interactivo de planes de estudio del ITAM basado en grafos dirigidos acíclicos (DAG).
 
-**Demo:** https://BraulioLoz.github.io/GrafITAM/
+**Demo:** https://itam-datalab.github.io/GrafITAM/
 
 ## ¿Qué hace?
 
