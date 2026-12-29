@@ -6,6 +6,7 @@ import type { TemporadaFinales } from '../../data/finales'
 import { selectedExams, type SelectedExam } from '../../algorithms/exams'
 import { promptCalendario, proximoFinal, yaPaso } from '../../algorithms/finals'
 import { trackedCourseIds } from '../../algorithms/trackedCourses'
+import { btnSecondarySm } from '../ui/styles'
 
 interface Props {
   temporada: TemporadaFinales
@@ -35,12 +36,12 @@ export default function FinalsSection({ temporada, ahora }: Props) {
   }, [])
 
   const titulo = (
-    <h2 className="text-sm font-semibold mb-2 text-itam-dark">Exámenes finales · {temporada.label}</h2>
+    <h2 className="font-serif text-2xl mb-2 text-ink">Exámenes finales · {temporada.label}</h2>
   )
   const aviso = (texto: string) => (
-    <section className="p-4 border-b border-itam-muted/40 bg-base-bone">
+    <section className="p-4 md:px-6 border-b border-hairline bg-surface-soft">
       {titulo}
-      <p className="text-xs text-itam-dark">{texto}</p>
+      <p className="text-[13px] text-body">{texto}</p>
     </section>
   )
 
@@ -87,7 +88,7 @@ export default function FinalsSection({ temporada, ahora }: Props) {
   }
 
   return (
-    <section className="p-4 border-b border-itam-muted/40 bg-base-bone text-itam-dark">
+    <section className="p-4 md:px-6 border-b border-hairline bg-surface-soft text-ink">
       {titulo}
 
       <ol className="flex gap-2 overflow-x-auto pb-1 snap-x">
@@ -101,8 +102,8 @@ export default function FinalsSection({ temporada, ahora }: Props) {
               aria-current={esProximo ? 'true' : undefined}
               className={`w-36 flex-shrink-0 snap-start rounded-lg p-2 text-xs ${paso ? 'opacity-40' : ''}`}
               style={{
-                border: esProximo ? '2px solid #1E5E4B' : '1px solid #8CA699',
-                background: esProximo ? '#F4EFEB' : 'transparent',
+                border: esProximo ? '2px solid #cc785c' : '1px solid #e6dfd8',
+                background: esProximo ? '#faf9f5' : 'transparent',
               }}
             >
               <p className="font-semibold">
@@ -129,8 +130,7 @@ export default function FinalsSection({ temporada, ahora }: Props) {
         <div className="mt-3">
           <button
             onClick={copiar}
-            className="text-xs font-semibold rounded px-3 py-2 border"
-            style={{ borderColor: '#1E5E4B', color: '#1E5E4B' }}
+            className={btnSecondarySm}
           >
             {copiado === 'si' ? '✓ Prompt copiado' : 'Copiar prompt para mi calendario'}
           </button>
@@ -141,7 +141,7 @@ export default function FinalsSection({ temporada, ahora }: Props) {
           </p>
           <details className="mt-1 text-xs">
             <summary className="cursor-pointer">Ver prompt</summary>
-            <pre className="mt-1 whitespace-pre-wrap select-all rounded border border-itam-muted/50 p-2 text-[11px]">
+            <pre className="mt-1 whitespace-pre-wrap select-all rounded-lg border border-hairline p-2 text-[11px]">
               {prompt}
             </pre>
           </details>

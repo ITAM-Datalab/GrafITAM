@@ -104,7 +104,7 @@ function buildScheduleSheet(
         if (bottomRow > topRow) sheet.mergeCells(topRow, col, bottomRow, col)
 
         const cell = sheet.getCell(topRow, col)
-        cell.value = `${courseId} ${nombre}\n${session.profesores.join(' / ')}\n${session.salon}`
+        cell.value = [`${courseId} ${nombre}`, session.profesores.join(' / '), session.salon].filter(Boolean).join('\n')
         cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hexToArgb(color.bg) } }
         cell.font = { color: { argb: hexToArgb(color.text) } }

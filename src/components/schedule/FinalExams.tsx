@@ -22,20 +22,22 @@ export default function FinalExams({ periodo, selectedGroups, groupsByCourse, co
   if (exams.length === 0) return null
 
   return (
-    <section className="p-4 text-xs text-itam-dark">
-      <h2 className="text-sm font-semibold mb-2">Exámenes finales</h2>
-      <ul className="space-y-1.5">
+    <section className="mt-6 max-w-3xl">
+      <h2 className="font-serif text-2xl text-ink">Exámenes finales</h2>
+      <ul className="mt-2 space-y-1.5">
         {exams.map((e) => (
           <li
             key={`${e.courseId}|${e.fecha}|${e.hora}|${e.salon}`}
-            className="rounded px-2 py-1.5"
-            style={{ border: e.choque ? '2px dashed #8C5E58' : '1px solid #8CA699' }}
+            className={`flex flex-wrap items-baseline gap-x-3 rounded-lg border px-3 py-2 text-[13px] text-body ${
+              e.choque ? 'border-dashed border-error' : 'border-hairline'
+            }`}
           >
-            <strong>
+            <strong className="font-medium text-ink first-letter:uppercase">
               {fechaLarga(e.fecha)} · {e.hora}
-            </strong>{' '}
-            · {courseNames[e.courseId] ?? e.courseId} · {e.salon ? `Salón ${e.salon}` : 'Salón por confirmar'}
-            {e.choque && <strong style={{ color: '#8C5E58' }}> · Choca con otro examen</strong>}
+            </strong>
+            <span>{courseNames[e.courseId] ?? e.courseId}</span>
+            <span className="text-muted">{e.salon ? `Salón ${e.salon}` : 'Salón por confirmar'}</span>
+            {e.choque && <strong className="font-medium text-error">⚠ Choca con otro examen</strong>}
           </li>
         ))}
       </ul>

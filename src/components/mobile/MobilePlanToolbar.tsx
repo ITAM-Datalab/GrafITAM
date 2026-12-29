@@ -11,7 +11,7 @@ interface Props {
 
 /**
  * Controles del Plan en móvil: alterna Lista | Grafo y trae "Disponibles" y "Aprobar las que
- * llevo", que en escritorio viven en `PlanSelector` (ese encabezado no se monta en móvil).
+ * llevo", que en escritorio viven en `PlanToolbar` (esa barra no se monta en móvil).
  */
 export default function MobilePlanToolbar({ view, onViewChange }: Props) {
   const planData = useCurriculumStore((s) => s.planData)
@@ -33,19 +33,14 @@ export default function MobilePlanToolbar({ view, onViewChange }: Props) {
   }
 
   return (
-    <div className="flex-shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 bg-base-cream border-b border-itam-muted/40">
-      <div role="group" aria-label="Vista del plan" className="flex rounded-full border border-itam-muted/60 overflow-hidden">
+    <div className="flex-shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 bg-canvas border-b border-hairline">
+      <div role="group" aria-label="Vista del plan" className="flex gap-1 rounded-lg bg-surface-soft p-1">
         {(['lista', 'grafo'] as const).map((v) => (
           <button
             key={v}
             onClick={() => onViewChange(v)}
             aria-pressed={view === v}
-            className="min-h-[40px] px-4 text-sm"
-            style={{
-              background: view === v ? '#1E5E4B' : 'transparent',
-              color: view === v ? '#FCFAF8' : '#0D3B2E',
-              fontWeight: view === v ? 600 : 400,
-            }}
+            className={`min-h-[40px] px-4 text-sm font-medium rounded-md ${view === v ? 'bg-canvas text-ink shadow-sm' : 'text-muted'}`}
           >
             {v === 'lista' ? 'Lista' : 'Grafo'}
           </button>
@@ -54,21 +49,16 @@ export default function MobilePlanToolbar({ view, onViewChange }: Props) {
       <button
         onClick={toggleShowAvailable}
         aria-pressed={showAvailable}
-        className="min-h-[40px] px-4 text-sm rounded-full border transition-colors"
-        style={{
-          background: showAvailable ? '#22C55E' : 'transparent',
-          color: showAvailable ? '#fff' : '#3E2723',
-          borderColor: showAvailable ? '#22C55E' : '#DDD4A8',
-          fontWeight: showAvailable ? 600 : 400,
-        }}
+        className={`min-h-[40px] px-4 text-sm font-medium rounded-lg border transition-colors ${
+          showAvailable ? 'bg-[#15803D] border-[#15803D] text-white' : 'border-hairline text-ink'
+        }`}
       >
-        Disponibles
+        Las que ya puedo cursar
       </button>
       {materiasLlevando > 0 && (
         <button
           onClick={handleApproveLlevando}
-          className="min-h-[40px] px-4 text-sm rounded-full border"
-          style={{ color: '#5762D5', borderColor: '#5762D5' }}
+          className="min-h-[40px] px-4 text-sm font-medium rounded-lg border border-llevando/40 text-llevando"
         >
           Aprobar las que llevo
         </button>

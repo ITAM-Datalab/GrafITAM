@@ -89,15 +89,14 @@ export default function PlanList({ onSelectCourse }: Props) {
         const isOpen = open.has(g.semestre)
         const aprobadas = g.courses.filter((c) => userState[c.id]?.aprobada).length
         return (
-          <section key={g.semestre} className="rounded-lg border border-itam-muted/40 bg-base-bone">
+          <section key={g.semestre} className="rounded-xl border border-hairline bg-surface-soft">
             <button
               onClick={() => toggle(g.semestre)}
               aria-expanded={isOpen}
               className="w-full min-h-[48px] px-3 flex items-center justify-between text-left"
-              style={{ color: '#0D3B2E' }}
             >
-              <span className="font-bold text-sm">Semestre {g.semestre}</span>
-              <span className="text-xs opacity-70">
+              <span className="font-serif text-xl font-medium text-ink">Semestre {g.semestre}</span>
+              <span className="text-[12px] text-muted">
                 {aprobadas} / {g.courses.length} aprobadas · {g.creditos} cr. {isOpen ? '▾' : '▸'}
               </span>
             </button>

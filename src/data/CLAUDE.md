@@ -25,7 +25,17 @@ Los 232 JSONs quedan embebidos en el bundle JS. No hay fetch en runtime.
 
 ### `programIndex` / `areasByPlan`
 
-`programIndex: Record<programa, letra[]>` — sin duplicados aunque un programa+letra tenga varias áreas (antes de esto existir, cada área hubiera insertado la misma letra otra vez). `areasByPlan: Record<"{programa}-{letra}", string[]>` — labels de área en Title Case, solo tiene entradas para los 13 planes que las traen; `PlanSelector.tsx` lo usa para decidir si muestra el tercer `<select>`.
+`programIndex: Record<programa, letra[]>` — sin duplicados aunque un programa+letra tenga varias áreas (antes de esto existir, cada área hubiera insertado la misma letra otra vez). `areasByPlan: Record<"{programa}-{letra}", string[]>` — labels de área en Title Case (sin acentos: vienen del slug del nombre de archivo), solo tiene entradas para los 13 planes que las traen; `PlanSelector.tsx` lo usa para decidir si muestra el tercer `<select>` y las píldoras de área, y `PlanSearchBar.tsx` para agrupar resultados y abrir el paso "¿Cuál es tu área de concentración?".
+
+`sharedSemestersByPlan: Record<"{programa}-{letra}", number>` — por plan con áreas, cuántos semestres iniciales tienen exactamente las mismas claves de materia en todas sus áreas (se calcula una vez al cargar el módulo, sobre `rawModules`). Valores actuales: ACT-D/E/F/G → 5, ECO-E/F/G/H → 4, ECO-I → 5, EDF-B/D → 4; `ECD-A` y `EDF-C` → 0 (difieren desde el 1er semestre — al menos en parte por la regresión de prerrequisitos conocida de `ECD-A`, ver "Issues conocidos" en el `CLAUDE.md` raíz). La UI solo muestra la nota "Del 1º al Nº semestre son iguales" cuando el valor es ≥ 2.
+
+## `planKinds.ts`
+
+`SINGLE_PROGRAMS` — los 21 códigos de **licenciaturas individuales** (ACT, ADM, ADN, CAF, CDA, CEF, COM, CPL, DER, DFI, DMK, ECO, IA, ICC, IND, ISI, MA, MCT, MRI, NEG, RI); los otros 60 programas son **planes conjuntos**. `planKind(programa)` → `'individual' | 'conjunto'`. Curado a mano, como `programNames.ts`: el nombre no basta para clasificar ("Contaduría Pública y Estrategia Financiera", "Ingeniería Industrial y en Sistemas Inteligentes" e "Ingeniería y Ciencias de la Computación" llevan "y" pero son una sola licenciatura); la fuente de verdad es el título de la página 1 del PDF ("LICENCIATURA EN ..." vs. "PLAN CONJUNTO PARA LAS LICENCIATURAS EN ..."). Chequeo de consistencia: los 60 conjuntos llevan "y"/"e" en el nombre. `planKinds.test.ts` verifica que cada código de la lista exista en los datos. **Si se agrega un programa nuevo, decidir aquí a qué grupo pertenece.** Lo usan `PlanSearchBar.tsx` (prop `kind`) y el `<select>` de programa de `PlanSelector.tsx` (dos `<optgroup>`: "Carreras" / "Planes conjuntos").
+
+## `planLabels.ts`
+
+Helpers de presentación puros (reexportados por `planIndex.ts`): `shortGeneration(texto)` acorta `planGenerations` ("Para Alumnos que Ingresan a Partir de Primavera 2021" → "Desde Primavera 2021"; rangos "de X a Y" y la variante sin "de" de `ECO-F` → "X – Y"; "en Primavera y Otoño 2021" → "Primavera y Otoño 2021"; también tolera "Para **los** Alumnos" de `COM-G`; si no reconoce la forma regresa el texto original). Verificado contra las 199 entradas. `areaDisplayName(area)` pone acentos y conectores en minúscula al label crudo de área ("Politica Economica" → "Política Económica", "Economia Y Derecho" → "Economía y Derecho") — **solo para mostrar**; `buildPlanFilename` sigue recibiendo el label crudo.
 
 ### `planIndex.ts`
 

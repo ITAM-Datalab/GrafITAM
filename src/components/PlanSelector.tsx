@@ -1,110 +1,54 @@
-import { useMemo } from 'react'
-import { buildPlanFilename, programNames } from '../data/planIndex'
 import { useCurriculumStore } from '../store/curriculumStore'
-import { approveLlevandoMessage, computeCreditProgress } from '../algorithms/creditProgress'
-import PlanSearchBar from './PlanSearchBar'
-import type { PlanMeta } from '../types/curriculum'
+import { planTitle } from '../data/planTitle'
+import PlanPicker from './PlanPicker'
+import Popover from './ui/Popover'
 
 interface Props {
-  /** Se llama justo después de cargar el plan elegido en el buscador. */
+  /** Se llama cada vez que el usuario carga un plan desde este selector. */
   onPlanSelected?: () => void
 }
 
-export default function PlanSelector({ onPlanSelected }: Props = {}) {
+/** Chip del plan activo en el encabezado de escritorio; al hacer clic abre `PlanPicker`. */
+export default function PlanSelector({ onPlanSelected }: Props) {
   const activePlan = useCurriculumStore((s) => s.activePlan)
-
-  const loadPlan = useCurriculumStore((s) => s.loadPlan)
-  const resetPlan = useCurriculumStore((s) => s.resetPlan)
-  const planData = useCurriculumStore((s) => s.planData)
-  const userState = useCurriculumStore((s) => s.userState)
-  const showAvailable = useCurriculumStore((s) => s.showAvailable)
-  const toggleShowAvailable = useCurriculumStore((s) => s.toggleShowAvailable)
-  const approveLlevando = useCurriculumStore((s) => s.approveLlevando)
-
-  const handleSearchSelect = (meta: PlanMeta) => {
-    loadPlan(buildPlanFilename(meta.program, meta.letter, meta.area))
-    onPlanSelected?.()
-  }
-
-  const activePlanLabel = activePlan?.replace('-plan-estudios.json', '') ?? null
-  const activeProgramName = activePlanLabel ? programNames[activePlanLabel.split('-')[0]] : undefined
-
-  const creditProgress = useMemo(
-    () => (planData ? computeCreditProgress(planData, userState) : null),
-    [planData, userState],
-  )
-
-  const handleApproveLlevando = () => {
-    if (!window.confirm(approveLlevandoMessage(creditProgress?.materiasLlevando ?? 0))) return
-    approveLlevando()
-  }
+  const title = activePlan ? planTitle(activePlan) : null
 
   return (
-    <div className="flex flex-col gap-2 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center md:gap-3 px-4 py-2.5 bg-base-cream border-b border-itam-muted/40">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="font-semibold text-sm" style={{ color: '#0D3B2E' }}>
-          Plan de Estudios
-        </span>
-
-        <PlanSearchBar onSelect={handleSearchSelect} />
-
-        {activePlanLabel && (
-          <>
-            <span
-              className="text-xs font-mono bg-base-bone border border-itam-muted/40 px-2 py-0.5 rounded"
-              style={{ color: '#0D3B2E' }}
-            >
-              {activePlanLabel}
-              {activeProgramName && ` · ${activeProgramName}`}
+    <Popover
+      align="right"
+      className="min-w-0"
+      triggerLabel="Cambiar plan de estudios"
+      triggerClassName="flex items-center gap-2 w-full max-w-[260px] lg:max-w-[340px] text-left rounded-lg border border-hairline bg-canvas hover:bg-surface-soft px-3 py-1.5 transition-colors"
+      panelClassName="w-[420px] p-4"
+      trigger={(open) => (
+        <>
+          <span className="min-w-0">
+            <span className="block text-[13px] font-medium text-ink truncate">
+              {title?.name ?? 'Elige tu plan de estudios'}
             </span>
-            <button
-              onClick={resetPlan}
-              className="text-xs underline opacity-60 hover:opacity-100"
-              style={{ color: '#0D3B2E' }}
-            >
-              Reiniciar
-            </button>
-          </>
-        )}
-      </div>
-
-      {creditProgress && (
-        <span
-          className="text-center text-xs font-medium"
-          style={{ color: '#0D3B2E' }}
-        >
-          {creditProgress.approved} / {creditProgress.total} cr. ({creditProgress.pct}%)
-          {creditProgress.materiasLlevando > 0 && (
-            <span style={{ color: '#5762D5' }}> · +{creditProgress.llevando} llevando</span>
-          )}
-        </span>
-      )}
-
-      {creditProgress && (
-        <div className="flex flex-wrap justify-center md:justify-end gap-2">
-          {creditProgress.materiasLlevando > 0 && (
-            <button
-              onClick={handleApproveLlevando}
-              className="text-xs px-3 py-0.5 rounded-full border transition-colors"
-              style={{ color: '#5762D5', borderColor: '#5762D5' }}
-            >
-              Aprobar las que llevo
-            </button>
-          )}
-          <button
-            onClick={toggleShowAvailable}
-            className="text-xs px-3 py-0.5 rounded-full border transition-colors"
-            style={{
-              background: showAvailable ? '#22C55E' : 'transparent',
-              color: showAvailable ? '#fff' : '#3E2723',
-              borderColor: showAvailable ? '#22C55E' : '#DDD4A8',
-              fontWeight: showAvailable ? 600 : 400,
-            }}
+            {title && <span className="block text-[11px] text-muted truncate">{title.detail}</span>}
+          </span>
+          <svg
+            aria-hidden
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            className={`w-4 h-4 flex-shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`}
           >
-            Disponibles
-          </button>
-        </div>
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </>
       )}
-    </div>
+    >
+      {(close) => (
+        <PlanPicker
+          onDone={() => {
+            close()
+            onPlanSelected?.()
+          }}
+        />
+      )}
+    </Popover>
   )
 }

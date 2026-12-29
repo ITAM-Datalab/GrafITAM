@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>GrafItam — Visualizador de Planes de Estudio del ITAM</title>
+    <title>PlanITAM — Visualizador de Planes de Estudio del ITAM</title>
     <meta
       name="description"
       content="Visualizador interactivo de los planes de estudio del ITAM: explora el grafo de materias, prerrequisitos y correquisitos de cualquier carrera y generación, marca tus materias aprobadas y planea tus próximos semestres. Incluye armado de horario sin traslapes con los grupos publicados de cada periodo."
@@ -13,20 +13,27 @@
       content="ITAM, planes de estudio, mapa curricular, materias ITAM, prerrequisitos, correquisitos, generación, carreras ITAM, licenciatura ITAM, horario ITAM"
     />
     <link rel="canonical" href="https://itam-datalab.github.io/GrafITAM/" />
-    <meta name="theme-color" content="#1A0F0A" />
+    <meta name="theme-color" content="#faf9f5" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+    />
 
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="GrafItam — Visualizador de Planes de Estudio del ITAM" />
+    <meta property="og:title" content="PlanITAM — Visualizador de Planes de Estudio del ITAM" />
     <meta
       property="og:description"
       content="Explora el grafo de materias, prerrequisitos y correquisitos de cualquier carrera y generación del ITAM, marca tus materias aprobadas y planea tus próximos semestres."
     />
     <meta property="og:url" content="https://itam-datalab.github.io/GrafITAM/" />
     <meta property="og:locale" content="es_MX" />
-    <meta property="og:site_name" content="GrafItam" />
+    <meta property="og:site_name" content="PlanITAM" />
 
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="GrafItam — Visualizador de Planes de Estudio del ITAM" />
+    <meta name="twitter:title" content="PlanITAM — Visualizador de Planes de Estudio del ITAM" />
     <meta
       name="twitter:description"
       content="Explora el grafo de materias, prerrequisitos y correquisitos de cualquier carrera y generación del ITAM, marca tus materias aprobadas y planea tus próximos semestres."
@@ -36,7 +43,7 @@
       {
         "@context": "https://schema.org",
         "@type": "WebApplication",
-        "name": "GrafItam",
+        "name": "PlanITAM",
         "url": "https://itam-datalab.github.io/GrafITAM/",
         "description": "Visualizador interactivo de los planes de estudio del ITAM basado en grafos DAG: muestra materias, prerrequisitos y correquisitos de cualquier carrera y generación, permite marcar materias aprobadas o planeadas y armar horario sin traslapes con los grupos publicados de cada periodo.",
         "applicationCategory": "EducationalApplication",
@@ -55,17 +62,17 @@
 
     <noscript>
       <div style="font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; color: #1a0f0a;">
-        <h1>GrafItam — Visualizador de Planes de Estudio del ITAM</h1>
+        <h1>PlanITAM — Visualizador de Planes de Estudio del ITAM</h1>
         <p>
-          GrafItam es un visualizador interactivo de los planes de estudio del Instituto Tecnológico
+          PlanITAM es un visualizador interactivo de los planes de estudio del Instituto Tecnológico
           Autónomo de México (ITAM), basado en grafos de materias (DAG). Muestra las materias de
           cualquier carrera y generación, sus prerrequisitos y correquisitos, permite marcar materias
           como aprobadas o planeadas para futuros semestres, y detecta inconsistencias en la
           planeación (materias planeadas antes de cumplir sus prerrequisitos).
         </p>
         <p>
-          Incluye una pestaña "Planear Horario" con los horarios y grupos publicados
-          de cada periodo (vía horariositam.com) para armar un horario semanal sin traslapes.
+          Incluye una pestaña "Planear horario" con los horarios y grupos (CRN) que publica Dirección
+          Escolar del ITAM en cada periodo, para armar un horario semanal sin traslapes.
         </p>
         <p>Esta aplicación requiere JavaScript para funcionar. Actívalo en tu navegador para usar el grafo interactivo.</p>
       </div>

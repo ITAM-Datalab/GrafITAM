@@ -2,13 +2,14 @@ import { useMemo } from 'react'
 import { useCurriculumStore } from '../../store/curriculumStore'
 import { courseRelations } from '../../algorithms/courseRelations'
 import BottomSheet from './BottomSheet'
+import { eyebrow } from '../ui/styles'
 
 interface Props {
   courseId: string | null
   onClose: () => void
 }
 
-const SECTION = 'text-[11px] uppercase tracking-wide opacity-60 mt-4 mb-1'
+const SECTION = `${eyebrow} mt-4 mb-1`
 
 interface MarkProps {
   label: string
@@ -23,7 +24,7 @@ function MarkButton({ label, icon, color, active, onClick }: MarkProps) {
     <button
       onClick={onClick}
       aria-pressed={active}
-      className="flex-1 min-h-[48px] rounded border text-sm font-semibold"
+      className="flex-1 min-h-[48px] rounded-lg border text-sm font-medium"
       style={{
         background: active ? color : 'transparent',
         color: active ? '#FCFAF8' : color,
@@ -58,7 +59,7 @@ export default function CourseSheet({ courseId, onClose }: Props) {
     <BottomSheet open={!!course} onClose={onClose} title={course?.nombre ?? ''}>
       {course && relations && (
         <>
-          <p className="text-xs opacity-70 -mt-2" style={{ color: '#0D3B2E' }}>
+          <p className="text-[13px] text-muted -mt-1">
             <span className="font-mono">{course.id}</span> · {course.creditos} cr. · Semestre{' '}
             {own?.semestrePlaneado ?? course.semestre}
           </p>
@@ -69,7 +70,7 @@ export default function CourseSheet({ courseId, onClose }: Props) {
             <MarkButton label="Planeada" icon="→" color="#8C5E58" active={own?.planeada ?? false} onClick={() => togglePlanned(course.id)} />
           </div>
 
-          <div style={{ color: '#0D3B2E' }} className="text-sm">
+          <div className="text-sm text-body">
             {relations.prereqs.length > 0 && (
               <>
                 <h3 className={SECTION}>Prerrequisitos</h3>
@@ -107,7 +108,7 @@ export default function CourseSheet({ courseId, onClose }: Props) {
               </>
             )}
             {relations.prereqs.length === 0 && relations.coreqs.length === 0 && relations.unlocks.length === 0 && (
-              <p className="mt-4 opacity-60">Esta materia no tiene prerrequisitos ni desbloquea otras.</p>
+              <p className="mt-4 text-muted">Esta materia no tiene prerrequisitos ni desbloquea otras.</p>
             )}
           </div>
         </>

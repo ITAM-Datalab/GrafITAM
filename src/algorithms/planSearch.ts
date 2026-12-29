@@ -3,7 +3,7 @@ import { fold } from './materiaSearch'
 
 const GROUP_SPLIT_RE = /\s*,\s*|\s+y\s+|\s+e\s+/i
 
-function splitGroups(query: string): string[][] {
+export function splitGroups(query: string): string[][] {
   return query
     .split(GROUP_SPLIT_RE)
     .map((part) => fold(part).trim().split(/\s+/).filter(Boolean))
@@ -29,6 +29,25 @@ function haystackFor(
   )
 }
 
+/** Planes que cumplen TODOS los grupos de la búsqueda ("economía y ciencia política" → el plan conjunto). */
+export function plansMatchingAll(
+  query: string,
+  metas: PlanMeta[],
+  names: Record<string, string>,
+  generations: Record<string, string>,
+): PlanMeta[] {
+  const groups = splitGroups(query)
+  if (groups.length === 0) return []
+  return metas.filter((m) => {
+    const haystack = haystackFor(m, names, generations)
+    return groups.every((tokens) => tokens.every((t) => matchesToken(t, m, haystack)))
+  })
+}
+
+/** Una palabra de una sola letra solo coincide con la letra del plan. */
+const matchesToken = (token: string, meta: PlanMeta, haystack: string) =>
+  token.length === 1 ? token === fold(meta.letter) : haystack.includes(token)
+
 /**
  * Busca planes por carrera, código ("CDA-B", "cda b", "cdab"), área o generación.
  * Grupos separados por "y"/"e"/coma son OR; las palabras de un grupo son AND.
@@ -46,7 +65,7 @@ export function searchPlans(
 
   const matchesGroup = (meta: PlanMeta, tokens: string[]) => {
     const haystack = haystackFor(meta, names, generations)
-    return tokens.every((t) => (t.length === 1 ? t === fold(meta.letter) : haystack.includes(t)))
+    return tokens.every((t) => matchesToken(t, meta, haystack))
   }
 
   if (groups.length === 1) return metas.filter((m) => matchesGroup(m, groups[0]))

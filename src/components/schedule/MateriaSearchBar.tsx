@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { ScheduleData } from '../../types/schedule'
 import { searchMaterias } from '../../algorithms/materiaSearch'
+import { input, popover } from '../ui/styles'
+import { toTitleCase } from './format'
 
 interface Props {
   trackedCourseIds: string[]
@@ -23,34 +25,36 @@ export default function MateriaSearchBar({ trackedCourseIds, groupsByCourse, onA
   )
 
   return (
-    <div className="mb-3">
-      <label className="block text-xs font-semibold mb-1 text-itam-dark">
-        Buscar materia o profesor (ej. EST-24124)
+    <div className="relative">
+      <label htmlFor="materia-search" className="block text-[12px] font-medium text-muted mb-1.5">
+        ¿Una optativa, otra materia o un profesor?
       </label>
       <input
+        id="materia-search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Clave, nombre de materia o profesor"
-        className="w-full text-base md:text-xs border border-itam-muted/50 rounded p-2"
+        placeholder="Busca por materia, clave o profesor…"
+        className={`${input} !h-10 md:!h-9 md:!text-[13px]`}
       />
       {results.length > 0 && (
-        <ul className="mt-1 border border-itam-muted/50 rounded overflow-y-auto max-h-72">
+        <ul className={`absolute z-30 mt-1.5 w-full max-h-72 overflow-y-auto p-1 ${popover}`}>
           {results.map(({ courseId, nombre, profesores }) => (
-            <li key={courseId} className="border-b border-itam-muted/30 last:border-b-0">
+            <li key={courseId}>
               <button
                 onClick={() => {
                   onAdd(courseId)
                   onAdded?.(courseId, profesores)
                   setQuery('')
                 }}
-                className="w-full text-left text-xs px-2 py-1.5 hover:bg-itam-muted/10"
+                className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface-soft"
               >
-                <span className="font-mono opacity-60">{courseId}</span> {nombre}
+                <span className="block text-[13px] text-ink">{toTitleCase(nombre || courseId)}</span>
+                <span className="block font-mono text-[11px] text-muted">{courseId}</span>
                 {profesores.length > 0 && (
-                  <div className="text-[10px] opacity-70">
-                    {profesores.slice(0, 2).join(' · ')}
+                  <span className="block text-[12px] text-primary-active">
+                    {profesores.slice(0, 2).map(toTitleCase).join(' · ')}
                     {profesores.length > 2 && ` +${profesores.length - 2}`}
-                  </div>
+                  </span>
                 )}
               </button>
             </li>
@@ -58,7 +62,7 @@ export default function MateriaSearchBar({ trackedCourseIds, groupsByCourse, onA
         </ul>
       )}
       {query.trim() && results.length === 0 && (
-        <p className="text-xs opacity-50 text-itam-dark mt-1">Sin resultados para ese periodo.</p>
+        <p className="text-[12px] text-muted mt-1.5">Sin resultados para este periodo.</p>
       )}
     </div>
   )

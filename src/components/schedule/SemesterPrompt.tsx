@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { btnSecondarySm } from '../ui/styles'
 
 /**
  * Botón "Copiar prompt del semestre" y el texto desplegable. Regresa dos hijos para un
- * contenedor `flex flex-wrap`: el botón comparte renglón con el de Excel y el resto va debajo.
+ * contenedor `flex flex-wrap`: el botón ocupa su renglón y el resto va debajo.
  */
 export default function SemesterPrompt({ prompt }: { prompt: string }) {
   const [copiado, setCopiado] = useState<{ texto: string; ok: boolean } | null>(null)
@@ -22,19 +23,18 @@ export default function SemesterPrompt({ prompt }: { prompt: string }) {
     <>
       <button
         onClick={copiar}
-        className="flex-1 text-xs font-semibold rounded px-3 py-2 border"
-        style={{ borderColor: '#1E5E4B', color: '#1E5E4B' }}
+        className={`${btnSecondarySm} flex-1`}
       >
         {estado?.ok ? '✓ Prompt copiado' : 'Copiar prompt del semestre'}
       </button>
-      <div className="w-full text-xs text-itam-dark">
+      <div className="w-full text-[12px] text-body">
         {estado && !estado.ok && <p>No se pudo copiar: abre "Ver prompt" y cópialo a mano.</p>}
         <details>
           <summary className="cursor-pointer">Ver prompt</summary>
-          <p className="mt-1 opacity-70">
+          <p className="mt-1 text-muted">
             Pégalo en una IA conectada a tu calendario para agregar clases, fecha de baja y finales.
           </p>
-          <pre className="mt-1 whitespace-pre-wrap select-all rounded border border-itam-muted/50 p-2 text-[11px]">
+          <pre className="mt-1 whitespace-pre-wrap select-all rounded-lg border border-hairline p-2 text-[11px]">
             {prompt}
           </pre>
         </details>

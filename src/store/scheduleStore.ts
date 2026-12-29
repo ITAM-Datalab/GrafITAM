@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import type { ScheduleData, ScheduleState, SavedSchedule, SelectedGroups } from '../types/schedule'
-import { autoAssignSchedule } from '../algorithms/scheduleAssign'
+import type { AutoPrefs, ScheduleData, ScheduleState, SavedSchedule, SelectedGroups } from '../types/schedule'
+import { autoAssignSchedule, completeSchedule } from '../algorithms/scheduleAssign'
+import { prefsToScoring } from '../algorithms/schedulePrefs'
+import { withoutExcluded } from '../algorithms/excludedGroups'
 import { computeEnrollment } from '../algorithms/enrollment'
 import { defaultPeriodoSlug, horarioPeriodos, loadHorariosForPeriodo } from '../data/horariosLoader'
 import { resolvePeriodoInicial } from '../algorithms/periodoInicial'
@@ -9,6 +11,13 @@ import { PERIODO_GUARDADO_POR_GRUPO, remapToNrc } from '../algorithms/nrcRemap'
 import { acceptChanges, syncSeen } from '../algorithms/scheduleChanges'
 
 const genId = () => Math.random().toString(36).slice(2, 10)
+
+/** Por defecto: menos días y sin horas muertas activas a importancia media; rango apagado. */
+export const DEFAULT_AUTO_PREFS: AutoPrefs = {
+  fewerDays: { enabled: true, importance: 50 },
+  noGaps: { enabled: true, importance: 50 },
+  timeRange: { enabled: false, importance: 50, start: 9 * 60, end: 14 * 60 },
+}
 
 const OPCION_RE = /^Opción (\d+)$/
 
@@ -138,6 +147,8 @@ export const useScheduleStore = create<ScheduleState>()(
         schedulesByPeriodo: {},
         activeScheduleIdByPeriodo: {},
         manualCourseIdsByPeriodo: {},
+        excludedGroupsByPeriodo: {},
+        autoPrefs: DEFAULT_AUTO_PREFS,
         llevandoPeriodo: null,
         llevandoGroupsByCourse: {},
         llevandoSelectedGroups: {},
@@ -180,7 +191,22 @@ export const useScheduleStore = create<ScheduleState>()(
         selectGroup: (courseId, crn) => {
           const { selectedPeriodo, selectedGroups } = get()
           if (!selectedPeriodo) return
+          // Elegir a mano un grupo que se había quitado es quererlo de vuelta.
+          const excluded = get().excludedGroupsByPeriodo[selectedPeriodo]?.[courseId] ?? []
+          if (excluded.includes(crn)) get().setExcludedGroups(courseId, excluded.filter((c) => c !== crn))
           writeActiveSelectedGroups(selectedPeriodo, { ...selectedGroups, [courseId]: crn })
+          // Anotarlo como elegido a mano, al final (el más reciente).
+          const { schedulesByPeriodo, activeScheduleIdByPeriodo } = get()
+          set({
+            schedulesByPeriodo: {
+              ...schedulesByPeriodo,
+              [selectedPeriodo]: schedulesByPeriodo[selectedPeriodo].map((s) => {
+                if (s.id !== activeScheduleIdByPeriodo[selectedPeriodo]) return s
+                const { [courseId]: _previous, ...others } = s.handPicked ?? {}
+                return { ...s, handPicked: { ...others, [courseId]: crn } }
+              }),
+            },
+          })
         },
 
         clearGroup: (courseId) => {
@@ -191,11 +217,54 @@ export const useScheduleStore = create<ScheduleState>()(
           writeActiveSelectedGroups(selectedPeriodo, next)
         },
 
-        autoAssign: (courseIds) => {
-          const { selectedPeriodo, groupsByCourse } = get()
+        setExcludedGroups: (courseId, crns) => {
+          const { selectedPeriodo, selectedGroups, excludedGroupsByPeriodo } = get()
           if (!selectedPeriodo) return
-          const subset = Object.fromEntries(courseIds.map((id) => [id, groupsByCourse[id] ?? []]))
-          writeActiveSelectedGroups(selectedPeriodo, autoAssignSchedule(subset))
+          const next = { ...excludedGroupsByPeriodo[selectedPeriodo], [courseId]: crns }
+          if (crns.length === 0) delete next[courseId]
+          set({ excludedGroupsByPeriodo: { ...excludedGroupsByPeriodo, [selectedPeriodo]: next } })
+          if (crns.includes(selectedGroups[courseId])) get().clearGroup(courseId)
+        },
+
+        includeAllGroups: () => {
+          const { selectedPeriodo, excludedGroupsByPeriodo } = get()
+          if (!selectedPeriodo) return
+          set({ excludedGroupsByPeriodo: { ...excludedGroupsByPeriodo, [selectedPeriodo]: {} } })
+        },
+
+        setAutoPrefs: (prefs) => set({ autoPrefs: prefs }),
+
+        autoAssign: (courseIds, options) => {
+          const {
+            selectedPeriodo,
+            groupsByCourse,
+            selectedGroups,
+            autoPrefs,
+            excludedGroupsByPeriodo,
+            schedulesByPeriodo,
+            activeScheduleIdByPeriodo,
+          } = get()
+          if (!selectedPeriodo) return
+          const tracked = Object.fromEntries(courseIds.map((id) => [id, groupsByCourse[id] ?? []]))
+          const subset = withoutExcluded(tracked, excludedGroupsByPeriodo[selectedPeriodo] ?? {})
+          const scoring = prefsToScoring(autoPrefs)
+          if (options?.fresh) {
+            writeActiveSelectedGroups(selectedPeriodo, autoAssignSchedule(subset, {}, scoring))
+            return
+          }
+          const active = schedulesByPeriodo[selectedPeriodo]?.find(
+            (s) => s.id === activeScheduleIdByPeriodo[selectedPeriodo],
+          )
+          writeActiveSelectedGroups(
+            selectedPeriodo,
+            completeSchedule(subset, selectedGroups, active?.handPicked ?? {}, scoring),
+          )
+        },
+
+        restoreSelectedGroups: (groups) => {
+          const { selectedPeriodo } = get()
+          if (!selectedPeriodo) return
+          writeActiveSelectedGroups(selectedPeriodo, { ...groups })
         },
 
         resetSchedule: () => {
@@ -205,15 +274,39 @@ export const useScheduleStore = create<ScheduleState>()(
         },
 
         clearPeriodoSchedule: () => {
-          const { selectedPeriodo, schedulesByPeriodo, activeScheduleIdByPeriodo, manualCourseIdsByPeriodo } = get()
+          const {
+            selectedPeriodo,
+            schedulesByPeriodo,
+            activeScheduleIdByPeriodo,
+            manualCourseIdsByPeriodo,
+            excludedGroupsByPeriodo,
+          } = get()
           if (!selectedPeriodo) return
           const fresh = defaultSchedule()
           set({
             schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: [fresh] },
             activeScheduleIdByPeriodo: { ...activeScheduleIdByPeriodo, [selectedPeriodo]: fresh.id },
             manualCourseIdsByPeriodo: { ...manualCourseIdsByPeriodo, [selectedPeriodo]: [] },
+            excludedGroupsByPeriodo: { ...excludedGroupsByPeriodo, [selectedPeriodo]: {} },
             selectedGroups: {},
           })
+        },
+
+        clearAllSchedules: () => {
+          const { selectedPeriodo } = get()
+          set({
+            schedulesByPeriodo: {},
+            activeScheduleIdByPeriodo: {},
+            manualCourseIdsByPeriodo: {},
+            excludedGroupsByPeriodo: {},
+            selectedGroups: {},
+            autoPrefs: DEFAULT_AUTO_PREFS,
+            llevandoSelectedGroups: {},
+            llevandoManualIds: [],
+            seenByPeriodo: {},
+          })
+          // Recrea la "Opción 1" vacía del periodo actual (invariante: siempre hay al menos una).
+          if (selectedPeriodo) get().setPeriodo(selectedPeriodo)
         },
 
         createSchedule: (name) => {
@@ -264,6 +357,7 @@ export const useScheduleStore = create<ScheduleState>()(
             id: genId(),
             name: newName?.trim() || `${source.name} (copia)`,
             selectedGroups: { ...source.selectedGroups },
+            handPicked: { ...source.handPicked },
           }
           set({
             schedulesByPeriodo: { ...schedulesByPeriodo, [selectedPeriodo]: [...schedules, copy] },
@@ -376,6 +470,8 @@ export const useScheduleStore = create<ScheduleState>()(
         schedulesByPeriodo: state.schedulesByPeriodo,
         activeScheduleIdByPeriodo: state.activeScheduleIdByPeriodo,
         manualCourseIdsByPeriodo: state.manualCourseIdsByPeriodo,
+        excludedGroupsByPeriodo: state.excludedGroupsByPeriodo,
+        autoPrefs: state.autoPrefs,
         llevandoPeriodo: state.llevandoPeriodo,
         llevandoSelectedGroups: state.llevandoSelectedGroups,
         llevandoManualIds: state.llevandoManualIds,
@@ -383,6 +479,14 @@ export const useScheduleStore = create<ScheduleState>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return
+        // Datos guardados antes de existir las preferencias (o con una forma vieja): completar con los defaults.
+        const savedPrefs = state.autoPrefs as Partial<AutoPrefs> | undefined
+        state.autoPrefs = {
+          fewerDays: { ...DEFAULT_AUTO_PREFS.fewerDays, ...savedPrefs?.fewerDays },
+          noGaps: { ...DEFAULT_AUTO_PREFS.noGaps, ...savedPrefs?.noGaps },
+          timeRange: { ...DEFAULT_AUTO_PREFS.timeRange, ...savedPrefs?.timeRange },
+        }
+        state.excludedGroupsByPeriodo = state.excludedGroupsByPeriodo ?? {}
         Object.assign(state, remapSavedSelections(state, loadHorariosForPeriodo(PERIODO_GUARDADO_POR_GRUPO)))
         const slugs = horarioPeriodos.map((p) => p.slug)
         const slug = resolvePeriodoInicial(state.selectedPeriodo, state.defaultPeriodoVisto, slugs)

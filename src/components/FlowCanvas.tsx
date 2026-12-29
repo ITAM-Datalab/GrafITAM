@@ -3,7 +3,7 @@ import {
   ReactFlow,
   Background,
   Controls,
-  MiniMap,
+  Panel,
   useNodesState,
   useEdgesState,
   MarkerType,
@@ -13,30 +13,48 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useCurriculumStore } from '../store/curriculumStore'
-import { computeGridLayout, NODE_WIDTH } from '../algorithms/dagreLayout'
+import {
+  computeGridLayout,
+  columnX,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  SEMESTER_HEADER_Y,
+} from '../algorithms/dagreLayout'
+import { buildDependentsIndex, computeHoverHighlight, coreqEdgeId, prereqEdgeId } from '../algorithms/graphHighlight'
+import { wheelZoomFactor, zoomAroundPoint } from '../algorithms/wheelZoom'
 import { tooltipPosition } from '../algorithms/tooltipPosition'
 import { courseRelations } from '../algorithms/courseRelations'
 import { firstPendingSemester, groupBySemester } from '../algorithms/semesterGroups'
-import { buildDependentsIndex, computeHoverHighlight, coreqEdgeId, prereqEdgeId } from '../algorithms/graphHighlight'
 import CourseNode, { type CourseNodeData } from './CourseNode'
+import SemesterHeader, { type SemesterHeaderData } from './SemesterHeader'
+import CoursePanel from './CoursePanel'
 import PrereqEdge from './edges/PrereqEdge'
 import CoreqEdge from './edges/CoreqEdge'
 import ErrorEdge from './edges/ErrorEdge'
 import EdgeMarkers from './edges/EdgeMarkers'
+import { trackEvent } from '../lib/analytics'
 import type { Course } from '../types/curriculum'
 
-const nodeTypes = { courseNode: CourseNode }
+const nodeTypes = { courseNode: CourseNode, semesterHeader: SemesterHeader }
 const edgeTypes = { prereqEdge: PrereqEdge, coreqEdge: CoreqEdge, errorEdge: ErrorEdge }
 
 const EDGE_DIM_OPACITY = 0.35
 const NODE_DIM_OPACITY = 0.55
+// Con una materia fijada se atenúa más el resto: el alumno está estudiando esa cadena a
+// propósito, no solo pasando el mouse.
+const PINNED_EDGE_DIM_OPACITY = 0.15
+const PINNED_NODE_DIM_OPACITY = 0.3
 const HOVER_GRACE_MS = 100
+const MIN_ZOOM = 0.1
+const MAX_ZOOM = 2
+/** Al abrir una materia desde el recuadro, el plan se centra en ella con al menos este zoom. */
+const FOCUS_MIN_ZOOM = 0.75
 
 interface Props {
   /**
-   * Móvil: tocar una materia llama a esto (abre la hoja de materia) en vez de mostrar el
-   * tooltip de hover, y el zoom inicial enfoca desde el primer semestre pendiente en lugar
-   * de ajustar los 9 semestres (que a 375 px dejaba el grafo a ~11%).
+   * Móvil: tocar una materia llama a esto (abre la hoja de materia) en vez de fijarla y mostrar
+   * el recuadro, y el zoom inicial enfoca desde el primer semestre pendiente en lugar de
+   * ajustar los 9 semestres (que a 375 px dejaba el grafo a ~11%).
    */
   onCourseSelect?: (courseId: string) => void
 }
@@ -46,11 +64,16 @@ export default function FlowCanvas({ onCourseSelect }: Props = {}) {
   const userState = useCurriculumStore((s) => s.userState)
   const validationErrors = useCurriculumStore((s) => s.validationErrors)
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null)
+  // Materia fijada con un clic: su cadena se queda resaltada y se abre CoursePanel.
+  const [pinnedId, setPinnedId] = useState<string | null>(null)
+  const pinnedRef = useRef<string | null>(null)
+  pinnedRef.current = pinnedId
   const [tooltip, setTooltip] = useState<{ courseId: string; x: number; y: number } | null>(null)
   const tooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hoverClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const tooltipRef = useRef<HTMLDivElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
+  const flowRef = useRef<ReactFlowInstance | null>(null)
+  const tooltipRef = useRef<HTMLDivElement>(null)
 
   const errorSet = useMemo(
     () => new Set(validationErrors.map((e) => prereqEdgeId(e.prereqId, e.courseId))),
@@ -75,6 +98,22 @@ export default function FlowCanvas({ onCourseSelect }: Props = {}) {
       data: { course },
     }))
   }, [planData])
+
+  // Un encabezado por columna ("Semestre 3 · 7 materias · 41 cr."), dentro del lienzo para que
+  // se mueva y haga zoom junto con las tarjetas. No se puede seleccionar ni enfocar.
+  const headerNodes: Node<SemesterHeaderData>[] = useMemo(() => {
+    if (!planData) return []
+    return groupBySemester(planData, userState).map(({ semestre, courses, creditos }) => ({
+      id: `semester-header-${semestre}`,
+      type: 'semesterHeader',
+      position: { x: columnX(semestre), y: SEMESTER_HEADER_Y },
+      data: { semestre, materias: courses.length, creditos },
+      selectable: false,
+      draggable: false,
+      connectable: false,
+      focusable: false,
+    }))
+  }, [planData, userState])
 
   const rawEdges: Edge[] = useMemo(() => {
     if (!planData) return []
@@ -121,9 +160,13 @@ export default function FlowCanvas({ onCourseSelect }: Props = {}) {
     [planData],
   )
 
+  // La materia fijada manda sobre el hover: mientras haya una, pasar el mouse por otras no
+  // cambia el resaltado.
+  const focusId = pinnedId ?? hoveredNodeId
+
   const highlight = useMemo(
-    () => (hoveredNodeId && planData ? computeHoverHighlight(hoveredNodeId, planData, dependentsIndex) : null),
-    [hoveredNodeId, planData, dependentsIndex],
+    () => (focusId && planData ? computeHoverHighlight(focusId, planData, dependentsIndex) : null),
+    [focusId, planData, dependentsIndex],
   )
 
   const displayEdges = useMemo(() => {
@@ -132,26 +175,29 @@ export default function FlowCanvas({ onCourseSelect }: Props = {}) {
       ...edge,
       style: {
         ...(edge.style ?? {}),
-        opacity: highlight.edgeIds.has(edge.id) ? 1 : EDGE_DIM_OPACITY,
+        opacity: highlight.edgeIds.has(edge.id) ? 1 : pinnedId ? PINNED_EDGE_DIM_OPACITY : EDGE_DIM_OPACITY,
       },
     }))
-  }, [rawEdges, highlight])
+  }, [rawEdges, highlight, pinnedId])
 
   const layoutedNodes = useMemo(
     () => computeGridLayout(rawNodes, userSemesters),
     [rawNodes, userSemesters],
   )
 
-  const displayNodes = useMemo(() => {
-    if (!highlight) return layoutedNodes
-    return layoutedNodes.map((node) => ({
-      ...node,
-      style: {
-        ...(node.style ?? {}),
-        opacity: highlight.nodeIds.has(node.id) ? 1 : NODE_DIM_OPACITY,
-      },
-    }))
-  }, [layoutedNodes, highlight])
+  const displayNodes: Node[] = useMemo(() => {
+    const courses = !highlight
+      ? layoutedNodes
+      : layoutedNodes.map((node) => ({
+          ...node,
+          className: node.id === pinnedId ? 'is-pinned' : undefined,
+          style: {
+            ...(node.style ?? {}),
+            opacity: highlight.nodeIds.has(node.id) ? 1 : pinnedId ? PINNED_NODE_DIM_OPACITY : NODE_DIM_OPACITY,
+          },
+        }))
+    return [...headerNodes, ...courses]
+  }, [layoutedNodes, headerNodes, highlight, pinnedId])
 
   const [nodes, setNodes, onNodesChange] = useNodesState(displayNodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState(displayEdges)
@@ -164,7 +210,28 @@ export default function FlowCanvas({ onCourseSelect }: Props = {}) {
     setEdges(displayEdges)
   }, [displayEdges, setEdges])
 
+  // Otro plan → se suelta la materia fijada (puede no existir en el nuevo).
+  useEffect(() => {
+    setPinnedId(null)
+  }, [planData])
+
+  // Esc suelta la materia fijada.
+  useEffect(() => {
+    if (!pinnedId) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPinnedId(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [pinnedId])
+
+  const clearTooltip = useCallback(() => {
+    if (tooltipTimerRef.current) clearTimeout(tooltipTimerRef.current)
+    setTooltip(null)
+  }, [])
+
   const handleNodeMouseEnter = useCallback((event: React.MouseEvent, node: Node) => {
+    if (node.type !== 'courseNode' || pinnedRef.current) return
     if (hoverClearTimerRef.current) {
       clearTimeout(hoverClearTimerRef.current)
       hoverClearTimerRef.current = null
@@ -183,8 +250,26 @@ export default function FlowCanvas({ onCourseSelect }: Props = {}) {
     }, HOVER_GRACE_MS)
   }, [])
 
-  // Se mide ya renderizado (su alto depende del contenido) y se coloca antes de pintar,
-  // para que no se salga de la ventana.
+  // Clic en una tarjeta: la fija (o la suelta si ya estaba fija). Los clics en sus botones
+  // "Aprobada"/"Planeada" no cuentan.
+  const handleNodeClick = useCallback(
+    (event: React.MouseEvent, node: Node) => {
+      if (node.type !== 'courseNode') return
+      if (event.target instanceof Element && event.target.closest('button')) return
+      if (onCourseSelect) {
+        onCourseSelect(node.id)
+        return
+      }
+      clearTooltip()
+      const next = pinnedRef.current === node.id ? null : node.id
+      setPinnedId(next)
+      if (next) trackEvent('/plan/pin-course', next)
+    },
+    [clearTooltip, onCourseSelect],
+  )
+
+  // El tooltip se mide ya renderizado (su alto depende del contenido) y se coloca antes de
+  // pintar, para que no se salga de la ventana.
   useLayoutEffect(() => {
     const el = tooltipRef.current
     if (!el || !tooltip) return
@@ -197,9 +282,10 @@ export default function FlowCanvas({ onCourseSelect }: Props = {}) {
     el.style.top = `${top}px`
   }, [tooltip])
 
-  // Móvil: enfoca 2 semestres desde el primer pendiente (≈ 0.7 de zoom a 375 px).
   const handleInit = useCallback(
     (instance: ReactFlowInstance) => {
+      flowRef.current = instance
+      // Móvil: enfoca 2 semestres desde el primer pendiente (≈ 0.7 de zoom a 375 px).
       if (!onCourseSelect || !planData) return
       const first = firstPendingSemester(groupBySemester(planData, userState), userState)
       if (first === null) return
@@ -209,20 +295,57 @@ export default function FlowCanvas({ onCourseSelect }: Props = {}) {
       })
       if (focus.length === 0) return
       // Se ajusta por ANCHO (no por alto, como fitView): con 8 filas por semestre, ajustar el
-      // alto dejaba el zoom en ~0.5 y el texto ilegible. Se alinea arriba a la izquierda y se
-      // baja con scroll vertical.
+      // alto dejaba el zoom en ~0.5 y el texto ilegible. Se alinea arriba a la izquierda (con el
+      // encabezado del semestre a la vista) y se baja con scroll vertical.
       const PAD = 12
       const minX = Math.min(...focus.map((n) => n.position.x))
       const maxX = Math.max(...focus.map((n) => n.position.x)) + NODE_WIDTH
-      const minY = Math.min(...focus.map((n) => n.position.y))
       const width = wrapperRef.current?.clientWidth ?? window.innerWidth
       const zoom = Math.min(1, Math.max(0.3, (width - 2 * PAD) / (maxX - minX)))
-      instance.setViewport({ x: PAD - minX * zoom, y: PAD - minY * zoom, zoom })
+      instance.setViewport({ x: PAD - minX * zoom, y: PAD - SEMESTER_HEADER_Y * zoom, zoom })
     },
     [onCourseSelect, planData, userState, layoutedNodes, userSemesters],
   )
 
+  // Clic en una materia del recuadro: se fija esa y el plan se centra en ella.
+  const handlePanelSelect = useCallback((courseId: string) => {
+    setPinnedId(courseId)
+    trackEvent('/plan/pin-course', courseId)
+    const flow = flowRef.current
+    const node = flow?.getNode(courseId)
+    if (!flow || !node) return
+    flow.setCenter(node.position.x + NODE_WIDTH / 2, node.position.y + NODE_HEIGHT / 2, {
+      zoom: Math.max(flow.getZoom(), FOCUS_MIN_ZOOM),
+      duration: 400,
+    })
+  }, [])
+
+  // Zoom con rueda/touchpad más ágil que el de ReactFlow (ver src/algorithms/wheelZoom.ts).
+  // Se escucha en fase de captura y se detiene el evento para que d3-zoom no aplique además
+  // el suyo. Los eventos solo horizontales y los que caen sobre un panel (recuadro de la
+  // materia, botones de zoom) se dejan pasar sin tocar.
+  useEffect(() => {
+    const el = wrapperRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      const flow = flowRef.current
+      if (!flow || e.deltaY === 0) return
+      if (e.target instanceof Element && e.target.closest('.react-flow__panel')) return
+      e.preventDefault()
+      e.stopPropagation()
+      const current = flow.getViewport()
+      const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current.zoom * wheelZoomFactor(e)))
+      if (nextZoom === current.zoom) return
+      const rect = el.getBoundingClientRect()
+      flow.setViewport(zoomAroundPoint(current, { x: e.clientX - rect.left, y: e.clientY - rect.top }, nextZoom))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false, capture: true })
+    return () => el.removeEventListener('wheel', onWheel, { capture: true })
+  }, [planData])
+
   if (!planData) return null
+
+  const pinnedCourse = pinnedId ? planData[pinnedId] : undefined
 
   return (
     <div ref={wrapperRef} className="w-full h-full" style={{ position: 'relative' }}>
@@ -237,26 +360,32 @@ export default function FlowCanvas({ onCourseSelect }: Props = {}) {
         onEdgesChange={onEdgesChange}
         onNodeMouseEnter={onCourseSelect ? undefined : handleNodeMouseEnter}
         onNodeMouseLeave={onCourseSelect ? undefined : handleNodeMouseLeave}
-        onNodeClick={onCourseSelect ? (_, node) => onCourseSelect(node.id) : undefined}
+        onNodeClick={handleNodeClick}
+        onPaneClick={() => setPinnedId(null)}
         onInit={handleInit}
         fitView={!onCourseSelect}
         fitViewOptions={{ padding: 0.15 }}
-        minZoom={0.1}
-        maxZoom={2}
+        minZoom={MIN_ZOOM}
+        maxZoom={MAX_ZOOM}
         nodesDraggable={false}
       >
         <Background color="#DDD8D3" gap={24} size={1} />
         <Controls />
-        <MiniMap
-          nodeColor={(n) => {
-            const state = userState[(n.data as CourseNodeData).course?.id]
-            return state?.aprobada ? '#1E5E4B' : state?.llevando ? '#5762D5' : '#FCFAF8'
-          }}
-          maskColor="rgba(237,232,200,0.6)"
-        />
+        {pinnedCourse && (
+          <Panel position="top-right">
+            <CoursePanel
+              course={pinnedCourse}
+              planData={planData}
+              userState={userState}
+              dependents={dependentsIndex[pinnedCourse.id] ?? []}
+              onSelect={handlePanelSelect}
+              onClose={() => setPinnedId(null)}
+            />
+          </Panel>
+        )}
       </ReactFlow>
 
-      {tooltip && (() => {
+      {tooltip && !pinnedId && (() => {
         const course = planData[tooltip.courseId]
         if (!course) return null
         const { prereqs, coreqs: coreqList, unlocks } = courseRelations(tooltip.courseId, planData, userState)
@@ -315,6 +444,7 @@ export default function FlowCanvas({ onCourseSelect }: Props = {}) {
                 ))}
               </>
             )}
+            <div style={{ opacity: 0.6, marginTop: 10, fontSize: 11 }}>Haz clic para dejar fija su cadena</div>
           </div>
         )
       })()}

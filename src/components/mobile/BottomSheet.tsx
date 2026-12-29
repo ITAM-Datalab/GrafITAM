@@ -32,12 +32,12 @@ export default function BottomSheet({ open, onClose, title, children }: Props) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative bg-base-bone rounded-t-2xl shadow-lg max-h-[85dvh] overflow-y-auto px-4 pt-3"
+        className="relative bg-canvas rounded-t-2xl shadow-lg max-h-[85dvh] overflow-y-auto px-4 pt-3"
         // El área segura evita que el botón de inicio de iOS tape el último control.
         style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-itam-muted/60" aria-hidden />
-        <h2 className="text-base font-bold mb-3" style={{ color: '#0D3B2E' }}>
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-strong" aria-hidden />
+        <h2 className="font-serif text-2xl leading-tight text-ink mb-3">
           {title}
         </h2>
         {children}

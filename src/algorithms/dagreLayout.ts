@@ -1,9 +1,17 @@
 import type { Node } from '@xyflow/react'
 
 export const NODE_WIDTH = 188
-const NODE_HEIGHT = 112
+export const NODE_HEIGHT = 112
 export const COLUMN_GAP = 120
 const NODE_GAP = 28
+
+/** Altura (en coordenadas del grafo) del encabezado de cada columna, por encima de la primera tarjeta. */
+export const SEMESTER_HEADER_Y = -120
+
+/** Coordenada x de la columna de un semestre (misma fórmula que usa `computeGridLayout`). */
+export function columnX(semestre: number): number {
+  return (semestre - 1) * (NODE_WIDTH + COLUMN_GAP)
+}
 
 export function computeGridLayout(
   nodes: Node[],
@@ -27,7 +35,7 @@ export function computeGridLayout(
     return {
       ...node,
       position: {
-        x: (sem - 1) * (NODE_WIDTH + COLUMN_GAP),
+        x: columnX(sem),
         y: index * (NODE_HEIGHT + NODE_GAP),
       },
     }
