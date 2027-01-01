@@ -17,6 +17,8 @@ interface Props {
   sinCrn: boolean
   downloading: boolean
   onDownload: () => void
+  /** "Copiar imagen" (solo teléfono); sin la función no se muestra el botón. */
+  onCopyImage?: () => void
   /** "Llevar este horario" (solo en Planear horario); null si no hay grupos que copiar. */
   onLlevar?: (() => void) | null
 }
@@ -32,6 +34,7 @@ export default function ScheduleSummary({
   sinCrn,
   downloading,
   onDownload,
+  onCopyImage,
   onLlevar,
 }: Props) {
   const [copied, setCopied] = useState(false)
@@ -146,6 +149,11 @@ export default function ScheduleSummary({
         <button onClick={onDownload} disabled={downloading} className={btnSecondarySm}>
           {downloading ? 'Generando…' : 'Descargar Excel'}
         </button>
+        {onCopyImage && (
+          <button onClick={onCopyImage} disabled={chosen.length === 0} className={btnSecondarySm}>
+            Copiar imagen
+          </button>
+        )}
       </div>
     </div>
   )
