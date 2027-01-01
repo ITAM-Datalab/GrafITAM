@@ -12,6 +12,8 @@ import ScheduleCalendar from './ScheduleCalendar'
 import ScheduleTira from './ScheduleTira'
 import AutoPrefsPanel from './AutoPrefsPanel'
 import ScheduleOptionsBar from './ScheduleOptionsBar'
+import { renderScheduleImage } from './renderScheduleImage'
+import { copyImage } from './shareImage'
 import ScheduleSummary from './ScheduleSummary'
 import MateriaSearchBar from './MateriaSearchBar'
 import CourseGroupCard from './CourseGroupCard'
@@ -24,7 +26,7 @@ import { TEMPORADAS_FINALES, type TemporadaFinales } from '../../data/finales'
 import { promptSemestre } from '../../algorithms/semestre'
 import { loadExamenesForPeriodo } from '../../data/examenesLoader'
 import { formatPeriodoLabel, formatScrapedDate, toTitleCase } from './format'
-import { btnPrimary, btnSecondary, select } from '../ui/styles'
+import { btnPrimary, btnSecondary, select, btnSecondarySm } from '../ui/styles'
 
 interface Props {
   /** 'llevando' = pestaña "Este semestre"; 'opciones' = "Planear horario". Cada una con su propio periodo. */
@@ -41,6 +43,15 @@ interface Toast {
   /** Selección anterior, para "Deshacer". */
   previous: SelectedGroups | null
   action?: { label: string; onClick: () => void }
+}
+
+type CalendarView = 'tira' | 'calendario'
+
+const CALENDAR_VIEW_KEY = 'grafitam-schedule-view'
+
+/** Por defecto, el mismo formato que la tira de materias oficial de ITACA. */
+function readStoredCalendarView(): CalendarView {
+  return localStorage.getItem(CALENDAR_VIEW_KEY) === 'calendario' ? 'calendario' : 'tira'
 }
 
 export default function ScheduleTab({ mode, temporada, ahora, onGoToPlan, onGoToSemestre }: Props) {
@@ -68,8 +79,11 @@ export default function ScheduleTab({ mode, temporada, ahora, onGoToPlan, onGoTo
     // En "Este semestre" lo primero en teléfono es el horario, si ya hay uno armado.
     isLlevando && Object.keys(selectedGroups).length > 0 ? 'calendar' : 'list',
   )
-  // Por defecto, el mismo formato que la tira de materias oficial de ITACA.
-  const [calendarView, setCalendarView] = useState<'tira' | 'calendario'>('tira')
+  const [calendarView, setCalendarView] = useState(readStoredCalendarView)
+  const changeCalendarView = (next: CalendarView) => {
+    localStorage.setItem(CALENDAR_VIEW_KEY, next)
+    setCalendarView(next)
+  }
   const [toast, setToast] = useState<Toast | null>(null)
   // Profesor(es) con los que se encontró cada materia agregada por búsqueda (no persiste).
   const [profesorPorMateria, setProfesorPorMateria] = useState<Record<string, string[]>>({})
@@ -249,6 +263,24 @@ export default function ScheduleTab({ mode, temporada, ahora, onGoToPlan, onGoTo
       )
     } finally {
       setDownloading(false)
+    }
+  }
+
+  const handleCopyImage = async () => {
+    const label = periodo?.label ?? selectedPeriodo ?? ''
+    const image = renderScheduleImage({
+      groups: selectedGroupObjects,
+      orderedCourseIds: allTrackedCourseIds,
+      courseNames,
+      title: `Mi horario · ${formatPeriodoLabel(label)}`,
+    })
+    try {
+      const result = await copyImage(image, 'mi-horario.png')
+      if (result === 'cancelled') return
+      const messages = { copied: 'Imagen copiada', shared: 'Imagen compartida', downloaded: 'Imagen descargada' }
+      setToast({ message: messages[result], previous: null })
+    } catch {
+      setToast({ message: 'No se pudo generar la imagen', previous: null })
     }
   }
 
@@ -538,25 +570,37 @@ export default function ScheduleTab({ mode, temporada, ahora, onGoToPlan, onGoTo
                 <span className="font-semibold text-ink">Periodo:</span>{' '}
                 {periodo?.label ?? (selectedPeriodo ? formatPeriodoLabel(selectedPeriodo) : '')}
               </p>
-              <div className="flex gap-1 rounded-lg bg-surface-soft p-1" role="tablist" aria-label="Vista del horario">
-                {(
-                  [
-                    ['tira', 'Como mi tira de materias'],
-                    ['calendario', 'Calendario'],
-                  ] as const
-                ).map(([view, label]) => (
+              <div className="flex flex-wrap items-center gap-2">
+                {/* En teléfono este botón va en la barra de abajo (`ScheduleSummary`). */}
+                {!isMobile && (
                   <button
-                    key={view}
-                    role="tab"
-                    aria-selected={calendarView === view}
-                    onClick={() => setCalendarView(view)}
-                    className={`px-3 py-1 rounded-md text-[13px] font-medium transition-colors ${
-                      calendarView === view ? 'bg-canvas text-ink shadow-sm' : 'text-muted hover:text-ink'
-                    }`}
+                    onClick={handleCopyImage}
+                    disabled={selectedGroupObjects.length === 0}
+                    className={btnSecondarySm}
                   >
-                    {label}
+                    Copiar imagen
                   </button>
-                ))}
+                )}
+                <div className="flex gap-1 rounded-lg bg-surface-soft p-1" role="tablist" aria-label="Vista del horario">
+                  {(
+                    [
+                      ['tira', 'Como mi tira de materias'],
+                      ['calendario', 'Calendario'],
+                    ] as const
+                  ).map(([view, label]) => (
+                    <button
+                      key={view}
+                      role="tab"
+                      aria-selected={calendarView === view}
+                      onClick={() => changeCalendarView(view)}
+                      className={`px-3 py-1 rounded-md text-[13px] font-medium transition-colors ${
+                        calendarView === view ? 'bg-canvas text-ink shadow-sm' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
             {calendarView === 'tira' ? (
@@ -599,6 +643,7 @@ export default function ScheduleTab({ mode, temporada, ahora, onGoToPlan, onGoTo
             sinCrn={sinCrn}
             downloading={downloading}
             onDownload={handleDownload}
+            onCopyImage={isMobile ? handleCopyImage : undefined}
             onLlevar={isLlevando ? undefined : canLlevar ? handleLlevar : null}
           />
         </section>
